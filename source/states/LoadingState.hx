@@ -43,7 +43,7 @@ class LoadingState extends MusicBeatState
 
 	static var originalBitmapKeys:Map<String, String> = [];
 	static var requestedBitmaps:Map<String, BitmapData> = [];
-	static var mutex:Mutex;
+	static var mutex:Mutex = new Mutex(); // um só, nunca é destruído
 	static var threadPool:FixedThreadPool = null;
 
 	function new(target:FlxState, stopMusic:Bool)
@@ -338,11 +338,11 @@ class LoadingState extends MusicBeatState
 		FlxTransitionableState.skipNextTransIn = true;
 		if (threadPool != null) threadPool.shutdown(); // kill all workers safely
 		threadPool = null;
-		mutex = null;
 	}
 
 	public static function checkLoaded():Bool
 	{
+		mutex.acquire();
 		for (key => bitmap in requestedBitmaps)
 		{
 			if (bitmap != null && Paths.cacheBitmap(originalBitmapKeys.get(key), bitmap) != null) {} //trace('finished preloading image $key');
@@ -350,6 +350,7 @@ class LoadingState extends MusicBeatState
 		}
 		requestedBitmaps.clear();
 		originalBitmapKeys.clear();
+		mutex.release();
 		// trace('we checked if loaded');
 		return (loaded >= loadMax && initialThreadCompleted);
 	}
@@ -410,6 +411,8 @@ class LoadingState extends MusicBeatState
 	static var dontPreloadDefaultVoices:Bool = false;
 	static function _startPool()
 	{
+		if (threadPool != null) return; // reaproveita, evita acumular threads
+
 		#if MULTITHREADED_LOADING
 		// Due to the Main thread and Discord thread, we decrease it by 2.
 		var threadCount:Int = Std.int(Math.max(1, getCPUThreadsCount() - #if DISCORD_ALLOWED 2 #else 1 #end));
@@ -441,15 +444,27 @@ class LoadingState extends MusicBeatState
 		songsToPrepare = [];
 
 		initialThreadCompleted = false;
-		var threadsCompleted:Int = 0;
-		var threadsMax:Int = 0;
+		var pending:Int = 1; // 1 = a tarefa principal
 		function completedThread()
 		{
-			threadsCompleted++;
-			if(threadsCompleted == threadsMax)
+			mutex.acquire();
+			pending--;
+			var done:Bool = (pending == 0);
+			mutex.release();
+
+			if(done)
 			{
-				clearInvalids();
-				startThreads();
+				try
+				{
+					clearInvalids();
+					startThreads();
+				}
+				catch(e:Dynamic)
+				{
+					trace('ERROR! while starting threads: $e');
+					loaded = 0;
+					loadMax = 0;
+				}
 				initialThreadCompleted = true;
 			}
 		}
@@ -575,7 +590,9 @@ class LoadingState extends MusicBeatState
 
 			if (player2 != player1)
 			{
-				threadsMax++;
+				mutex.acquire();
+				pending++;
+				mutex.release();
 				threadPool.run(() -> {
 					try { preloadCharacter(player2, prefixVocals); } catch (e:Dynamic) {}
 					completedThread();
@@ -583,23 +600,23 @@ class LoadingState extends MusicBeatState
 			}
 			if (!stageData.hide_girlfriend && gfVersion != player2 && gfVersion != player1)
 			{
-				threadsMax++;
+				mutex.acquire();
+				pending++;
+				mutex.release();
 				threadPool.run(() -> {
 					try { preloadCharacter(gfVersion); } catch (e:Dynamic) {}
 					completedThread();
 				});
 			}
 
-			if(threadsCompleted == threadsMax)
-			{
-				clearInvalids();
-				startThreads();
-				initialThreadCompleted = true;
-			}
+			completedThread();
 			return true;
 		}, isIntrusive))
 		.onError((err:Dynamic) -> {
 			trace('ERROR! while preparing song: $err');
+			loaded = 0;
+			loadMax = 0;
+			initialThreadCompleted = true;
 		});
 	}
 
@@ -659,7 +676,6 @@ class LoadingState extends MusicBeatState
 
 	public static function startThreads()
 	{
-		mutex = new Mutex();
 		loadMax = imagesToPrepare.length + soundsToPrepare.length + musicToPrepare.length + songsToPrepare.length;
 		loaded = 0;
 
@@ -701,9 +717,9 @@ class LoadingState extends MusicBeatState
 			catch(e:Dynamic) {
 				trace('ERROR! fail on preloading $traceData: $e');
 			}
-			// mutex.acquire();
+			mutex.acquire();
 			loaded++;
-			// mutex.release();
+			mutex.release();
 		});
 	}
 
@@ -732,7 +748,7 @@ class LoadingState extends MusicBeatState
 				var split:Array<String> = img.split(',');
 				for (file in split)
 				{
-					imagesToPrepare.push(file.trim());
+					mutex.acquire(); imagesToPrepare.push(file.trim()); mutex.release();
 				}
 			}
 			#if flxanimate
@@ -746,7 +762,7 @@ class LoadingState extends MusicBeatState
 					if(Paths.fileExists('images/$img/spritemap$st.png', IMAGE))
 					{
 						//trace('found Sprite PNG');
-						imagesToPrepare.push('$img/spritemap$st');
+						mutex.acquire(); imagesToPrepare.push('$img/spritemap$st'); mutex.release();
 						break;
 					}
 				}
@@ -755,7 +771,7 @@ class LoadingState extends MusicBeatState
 	
 			if (prefixVocals != null && character.vocals_file != null && character.vocals_file.length > 0)
 			{
-				songsToPrepare.push(prefixVocals + "-" + character.vocals_file);
+				mutex.acquire(); songsToPrepare.push(prefixVocals + "-" + character.vocals_file); mutex.release();
 				if(char == PlayState.SONG.player1) dontPreloadDefaultVoices = true;
 			}
 		}

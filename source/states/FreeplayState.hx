@@ -39,6 +39,8 @@ class FreeplayState extends MusicBeatState
 	private var curPlaying:Bool = false;
 
 	private var iconArray:Array<HealthIcon> = [];
+	private var songItems:Array<Alphabet> = [];
+	private var grpIcons:FlxTypedGroup<HealthIcon>;
 
 	var bg:FlxSprite;
 	var intendedColor:Int;
@@ -111,32 +113,12 @@ class FreeplayState extends MusicBeatState
 		grpSongs = new FlxTypedGroup<Alphabet>();
 		add(grpSongs);
 
-		for (i in 0...songs.length)
-		{
-			var songText:Alphabet = new Alphabet(90, 320, songs[i].songName, true);
-			songText.targetY = i;
-			grpSongs.add(songText);
-
-			songText.scaleX = Math.min(1, 980 / songText.width);
-			songText.snapToPosition();
-
-			Mods.currentModDirectory = songs[i].folder;
-			var icon:HealthIcon = new HealthIcon(songs[i].songCharacter);
-			icon.sprTracker = songText;
-
-			
-			// too laggy with a lot of songs, so i had to recode the logic for it
-			songText.visible = songText.active = songText.isMenuItem = false;
-			icon.visible = icon.active = false;
-
-			// using a FlxGroup is too much fuss!
-			iconArray.push(icon);
-			add(icon);
-
-			// songText.x += 40;
-			// DONT PUT X IN THE FIRST PARAMETER OF new ALPHABET() !!
-			// songText.screenCenter(X);
-		}
+		// textos e ícones são criados só quando aparecem na tela (ver createSongItem)
+		grpIcons = new FlxTypedGroup<HealthIcon>();
+		add(grpIcons);
+		songItems = [];
+		iconArray = [];
+		_lastVisibles = [];
 		WeekData.setDirectoryFromWeek();
 
 		scoreText = new FlxText(FlxG.width * 0.7, 5, 0, "", 32);
@@ -527,18 +509,11 @@ class FreeplayState extends MusicBeatState
 			FlxTween.color(bg, 1, bg.color, intendedColor);
 		}
 
-		for (num => item in grpSongs.members)
+		for (i in _lastVisibles)
 		{
-			var icon:HealthIcon = iconArray[num];
-			item.alpha = 0.6;
-			icon.alpha = 0.6;
-			if (item.targetY == curSelected)
-			{
-				item.alpha = 1;
-				icon.alpha = 1;
-			}
+			songItems[i].alpha = iconArray[i].alpha = (i == curSelected) ? 1 : 0.6;
 		}
-		
+
 		Mods.currentModDirectory = songs[curSelected].folder;
 		PlayState.storyWeek = songs[curSelected].week;
 		Difficulty.loadFromWeek();
@@ -572,12 +547,33 @@ class FreeplayState extends MusicBeatState
 
 	var _drawDistance:Int = 4;
 	var _lastVisibles:Array<Int> = [];
+	function createSongItem(i:Int)
+	{
+		var lastDirectory:String = Mods.currentModDirectory;
+		Mods.currentModDirectory = songs[i].folder;
+
+		var songText:Alphabet = new Alphabet(90, 320, songs[i].songName, true);
+		songText.targetY = i;
+		songText.scaleX = Math.min(1, 980 / songText.width);
+		songText.snapToPosition();
+		songText.isMenuItem = false;
+		grpSongs.add(songText);
+		songItems[i] = songText;
+
+		var icon:HealthIcon = new HealthIcon(songs[i].songCharacter);
+		icon.sprTracker = songText;
+		grpIcons.add(icon);
+		iconArray[i] = icon;
+
+		Mods.currentModDirectory = lastDirectory;
+	}
+
 	public function updateTexts(elapsed:Float = 0.0)
 	{
 		lerpSelected = FlxMath.lerp(curSelected, lerpSelected, Math.exp(-elapsed * 9.6));
 		for (i in _lastVisibles)
 		{
-			grpSongs.members[i].visible = grpSongs.members[i].active = false;
+			songItems[i].visible = songItems[i].active = false;
 			iconArray[i].visible = iconArray[i].active = false;
 		}
 		_lastVisibles = [];
@@ -586,13 +582,15 @@ class FreeplayState extends MusicBeatState
 		var max:Int = Math.round(Math.max(0, Math.min(songs.length, lerpSelected + _drawDistance)));
 		for (i in min...max)
 		{
-			var item:Alphabet = grpSongs.members[i];
+			if (songItems[i] == null) createSongItem(i);
+			var item:Alphabet = songItems[i];
 			item.visible = item.active = true;
 			item.x = ((item.targetY - lerpSelected) * item.distancePerItem.x) + item.startPosition.x;
 			item.y = ((item.targetY - lerpSelected) * 1.3 * item.distancePerItem.y) + item.startPosition.y;
 
 			var icon:HealthIcon = iconArray[i];
 			icon.visible = icon.active = true;
+			item.alpha = icon.alpha = (i == curSelected) ? 1 : 0.6;
 			_lastVisibles.push(i);
 		}
 	}
