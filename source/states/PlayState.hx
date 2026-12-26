@@ -1579,7 +1579,7 @@ class PlayState extends MusicBeatState
 			strumLineNotes.add(babyArrow);
 			babyArrow.playerPosition();
 			if(Mania.keys != 4)
-				babyArrow.x += Mania.offset + Mania.spacing * i - Note.swagWidth * babyArrow.noteData;
+				babyArrow.x += Mania.offset + Mania.spacing * i - Note.swagWidth * Mania.dir(i);
 		}
 	}
 
