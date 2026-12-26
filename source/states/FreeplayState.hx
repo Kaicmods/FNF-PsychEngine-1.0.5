@@ -593,6 +593,20 @@ class FreeplayState extends MusicBeatState
 			item.alpha = icon.alpha = (i == curSelected) ? 1 : 0.6;
 			_lastVisibles.push(i);
 		}
+
+		// libera textos e ícones que ficaram longe (menos objetos na memória)
+		for (i in grpSongs.members.copy())
+		{
+			var index:Int = i.targetY;
+			if(Math.abs(index - curSelected) <= 30 || _lastVisibles.contains(index)) continue;
+			var icon:HealthIcon = iconArray[index];
+			grpIcons.remove(icon, true);
+			icon.destroy();
+			iconArray[index] = null;
+			grpSongs.remove(i, true);
+			i.destroy();
+			songItems[index] = null;
+		}
 	}
 
 	override function destroy():Void

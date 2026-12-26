@@ -743,7 +743,7 @@ class LoadingState extends MusicBeatState
 				isAnimateAtlas = true;
 			#end
 
-			if(!isAnimateAtlas)
+			if(!isAnimateAtlas && !backend.LowSprites.canUse(img))
 			{
 				var split:Array<String> = img.split(',');
 				for (file in split)
@@ -752,7 +752,7 @@ class LoadingState extends MusicBeatState
 				}
 			}
 			#if flxanimate
-			else
+			else if(isAnimateAtlas)
 			{
 				for (i in 0...10)
 				{

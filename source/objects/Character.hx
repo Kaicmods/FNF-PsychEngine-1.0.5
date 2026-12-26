@@ -77,6 +77,7 @@ class Character extends FlxSprite
 	//Used on Character Editor
 	public var imageFile:String = '';
 	public var jsonScale:Float = 1;
+	var lowFactor:Float = 1;
 	public var noAntialiasing:Bool = false;
 	public var originalFlipX:Bool = false;
 	public var editorIsPlayer:Null<Bool> = null;
@@ -144,6 +145,7 @@ class Character extends FlxSprite
 	public function loadCharacterFile(json:Dynamic)
 	{
 		isAnimateAtlas = false;
+		lowFactor = 1;
 
 		#if flxanimate
 		var animToFind:String = Paths.getPath('images/' + json.image + '/Animation.json', TEXT);
@@ -156,7 +158,13 @@ class Character extends FlxSprite
 
 		if(!isAnimateAtlas)
 		{
-			frames = Paths.getMultiAtlas(json.image.split(','));
+			// só durante o jogo: os editores usam sempre a imagem original
+			var lowFrames:flixel.graphics.frames.FlxAtlasFrames = null;
+			if(Std.isOfType(FlxG.state, states.PlayState) && backend.LowSprites.canUse(json.image))
+				lowFrames = backend.LowSprites.load(json.image);
+
+			lowFactor = lowFrames != null ? backend.LowSprites.factor() : 1;
+			frames = lowFrames != null ? lowFrames : Paths.getMultiAtlas(json.image.split(','));
 		}
 		#if flxanimate
 		else
@@ -177,8 +185,8 @@ class Character extends FlxSprite
 
 		imageFile = json.image;
 		jsonScale = json.scale;
-		if(json.scale != 1) {
-			scale.set(jsonScale, jsonScale);
+		if(json.scale != 1 || lowFactor != 1) {
+			scale.set(jsonScale / lowFactor, jsonScale / lowFactor);
 			updateHitbox();
 		}
 
@@ -393,6 +401,8 @@ class Character extends FlxSprite
 		{
 			var daOffset = animOffsets.get(AnimName);
 			offset.set(daOffset[0], daOffset[1]);
+			if(lowFactor < 1) // mantém o personagem na mesma posição
+				offset.add(origin.x * (1 - 1 / lowFactor), origin.y * (1 - 1 / lowFactor));
 		}
 		//else offset.set(0, 0);
 

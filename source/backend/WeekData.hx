@@ -160,11 +160,25 @@ class WeekData {
 		}
 	}
 
+	#if MODS_ALLOWED
+	static var weekCache:Map<String, {time:Float, data:WeekFile}> = [];
+	#end
+
 	private static function getWeekFile(path:String):WeekFile {
 		var rawJson:String = null;
 		#if MODS_ALLOWED
 		if(FileSystem.exists(path)) {
-			rawJson = File.getContent(path);
+			var time:Float = FileSystem.stat(path).mtime.getTime();
+			var cached = weekCache.get(path);
+			if(cached != null && cached.time == time) return cached.data;
+
+			var content:String = File.getContent(path);
+			if(content != null && content.length > 0)
+			{
+				var data:WeekFile = cast tjson.TJSON.parse(content);
+				weekCache.set(path, {time: time, data: data});
+				return data;
+			}
 		}
 		#else
 		if(OpenFlAssets.exists(path)) {

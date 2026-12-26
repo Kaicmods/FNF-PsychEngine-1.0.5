@@ -39,6 +39,13 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
+		var option:Option = new Option('Sprite Quality',
+			"Reduces character images to save memory.\nApplies on the next song.",
+			'spriteQuality',
+			STRING,
+			['100%', '75%', '50%']);
+		addOption(option);
+
 		var option:Option = new Option('GPU Caching', //Name
 			"If checked, allows the GPU to be used for caching textures, decreasing RAM usage.\nDon't turn this on if you have a shitty Graphics Card.", //Description
 			'cacheOnGPU',
