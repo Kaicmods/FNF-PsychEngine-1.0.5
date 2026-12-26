@@ -199,6 +199,48 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	}
 
 	var spriteListRadioGroup:PsychUIRadioGroup;
+	var duplicateSelected:Void->Void;
+
+	var dragging:StageEditorMetaSprite = null;
+	var dragMouseX:Float = 0;
+	var dragMouseY:Float = 0;
+	var dragStartX:Float = 0;
+	var dragStartY:Float = 0;
+	var undoStack:Array<{spr:StageEditorMetaSprite, x:Float, y:Float}> = [];
+
+	function selectMeta(meta:StageEditorMetaSprite)
+	{
+		var index:Int = stageSprites.indexOf(meta);
+		if(index < 0) return false;
+
+		spriteListRadioGroup.checked = spriteListRadioGroup.labels.length - index - 1;
+		checkUIOnObject();
+		updateSelectedUI();
+		return true;
+	}
+
+	function spriteUnderMouse():StageEditorMetaSprite
+	{
+		var mouse = FlxG.mouse.getWorldPosition(camGame);
+		var mouseX:Float = mouse.x - camGame.scroll.x;
+		var mouseY:Float = mouse.y - camGame.scroll.y;
+		mouse.put();
+
+		var i:Int = stageSprites.length;
+		while(--i >= 0) // o da frente primeiro
+		{
+			var meta = stageSprites[i];
+			if(meta == null || !meta.visible) continue;
+
+			var spr:FlxSprite = meta.sprite;
+			var x:Float = spr.x - spr.offset.x - camGame.scroll.x * spr.scrollFactor.x;
+			var y:Float = spr.y - spr.offset.y - camGame.scroll.y * spr.scrollFactor.y;
+			if(mouseX >= x && mouseX <= x + spr.width && mouseY >= y && mouseY <= y + spr.height)
+				return meta;
+		}
+		return null;
+	}
+
 	var focusRadioGroup:PsychUIRadioGroup;
 
 	function screenUI()
@@ -343,7 +385,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		buttonCreate.normalStyle.textColor = FlxColor.WHITE;
 		tab_group.add(buttonCreate);
 
-		var buttonDuplicate:PsychUIButton = new PsychUIButton(buttonX, buttonY + 90, 'Duplicate', function()
+		var buttonDuplicate:PsychUIButton = new PsychUIButton(buttonX, buttonY + 90, 'Duplicate', duplicateSelected = function()
 		{
 			var selected:Int = spriteListRadioGroup.checked;
 			if(selected < 0) return;
@@ -1448,6 +1490,66 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			moveX += FlxG.mouse.deltaScreenX * ctrlMult;
 			moveY += FlxG.mouse.deltaScreenY * ctrlMult;
 			_updateCamera();
+		}
+
+		// arrastar com o botão esquerdo
+		if(FlxG.mouse.justPressed && !helpBg.visible && !createPopup.visible && UI_box.visible
+			&& !FlxG.mouse.overlaps(UI_box, camHUD) && !FlxG.mouse.overlaps(UI_stagebox, camHUD)
+			&& !FlxG.mouse.overlaps(spriteList_box, camHUD))
+		{
+			var clicked:StageEditorMetaSprite = spriteUnderMouse();
+			if(clicked != null && selectMeta(clicked))
+			{
+				dragging = clicked;
+				var mouse = FlxG.mouse.getWorldPosition(camGame);
+				dragMouseX = mouse.x;
+				dragMouseY = mouse.y;
+				mouse.put();
+				dragStartX = clicked.x;
+				dragStartY = clicked.y;
+			}
+		}
+
+		if(dragging != null)
+		{
+			if(FlxG.mouse.pressed)
+			{
+				var mouse = FlxG.mouse.getWorldPosition(camGame);
+				var targetX:Float = dragStartX + mouse.x - dragMouseX;
+				var targetY:Float = dragStartY + mouse.y - dragMouseY;
+				mouse.put();
+				if(FlxG.keys.pressed.ALT) // encaixa em uma grade de 10 px
+				{
+					targetX = Math.round(targetX / 10) * 10;
+					targetY = Math.round(targetY / 10) * 10;
+				}
+				moveX = Math.round(targetX) - dragging.x;
+				moveY = Math.round(targetY) - dragging.y;
+			}
+			else
+			{
+				if(dragging.x != dragStartX || dragging.y != dragStartY)
+				{
+					undoStack.push({spr: dragging, x: dragStartX, y: dragStartY});
+					unsavedProgress = true;
+				}
+				dragging = null;
+			}
+		}
+
+		if(FlxG.keys.pressed.CONTROL)
+		{
+			if(FlxG.keys.justPressed.D && duplicateSelected != null) duplicateSelected();
+			if(FlxG.keys.justPressed.Z && dragging == null)
+			{
+				var last = undoStack.pop();
+				if(last != null && selectMeta(last.spr))
+				{
+					moveX = last.x - last.spr.x;
+					moveY = last.y - last.spr.y;
+					unsavedProgress = true;
+				}
+			}
 		}
 
 		if(moveX != 0 || moveY != 0)

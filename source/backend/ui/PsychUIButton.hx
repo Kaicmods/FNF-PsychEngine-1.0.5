@@ -15,18 +15,18 @@ class PsychUIButton extends FlxSpriteGroup
 	public var onClick:Void->Void;
 	
 	public var clickStyle:UIStyleData = {
-		bgColor: FlxColor.BLACK,
+		bgColor: 0xFFFF4FA3,
 		textColor: FlxColor.WHITE,
 		bgAlpha: 1
 	};
 	public var hoverStyle:UIStyleData = {
-		bgColor: FlxColor.WHITE,
-		textColor: FlxColor.BLACK,
+		bgColor: 0xFF7C5CFF,
+		textColor: FlxColor.WHITE,
 		bgAlpha: 1
 	};
 	public var normalStyle:UIStyleData = {
-		bgColor: 0xFFAAAAAA,
-		textColor: FlxColor.BLACK,
+		bgColor: 0xFF4B4478,
+		textColor: FlxColor.WHITE,
 		bgAlpha: 1
 	};
 
@@ -35,8 +35,8 @@ class PsychUIButton extends FlxSpriteGroup
 		super(x, y);
 		bg = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
 		add(bg);
-		bg.color = 0xFFAAAAAA;
-		bg.alpha = 0.6;
+		bg.color = 0xFF4B4478;
+		bg.alpha = 1;
 
 		text = new FlxText(0, 0, 1, '');
 		text.alignment = CENTER;
