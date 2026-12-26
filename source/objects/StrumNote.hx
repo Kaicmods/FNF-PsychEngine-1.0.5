@@ -133,6 +133,8 @@ class StrumNote extends FlxSprite
 					animation.addByPrefix('confirm', 'right confirm', 24, false);
 			}
 		}
+		if(backend.Mania.scale < 1)
+			scale.set(scale.x * backend.Mania.scale, scale.y * backend.Mania.scale);
 		updateHitbox();
 
 		if(lastAnim != null)

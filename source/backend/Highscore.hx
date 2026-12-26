@@ -8,7 +8,7 @@ class Highscore
 
 	public static function resetSong(song:String, diff:Int = 0):Void
 	{
-		var daSong:String = formatSong(song, diff);
+		var daSong:String = scoreKey(song, diff);
 		setScore(daSong, 0);
 		setRating(daSong, 0);
 	}
@@ -22,7 +22,7 @@ class Highscore
 	public static function saveScore(song:String, score:Int = 0, ?diff:Int = 0, ?rating:Float = -1):Void
 	{
 		if(song == null) return;
-		var daSong:String = formatSong(song, diff);
+		var daSong:String = scoreKey(song, diff);
 
 		if (songScores.exists(daSong))
 		{
@@ -77,6 +77,13 @@ class Highscore
 		FlxG.save.flush();
 	}
 
+	// pontuação separada para cada mania (4K mantém a chave antiga)
+	static function scoreKey(song:String, diff:Int):String
+	{
+		var mania:Int = Std.int(ClientPrefs.getGameplaySetting('mania'));
+		return formatSong(song, diff) + (mania == 4 ? '' : '-${mania}k');
+	}
+
 	public static function formatSong(song:String, diff:Int):String
 	{
 		return Paths.formatToSongPath(song) + Difficulty.getFilePath(diff);
@@ -84,7 +91,7 @@ class Highscore
 
 	public static function getScore(song:String, diff:Int):Int
 	{
-		var daSong:String = formatSong(song, diff);
+		var daSong:String = scoreKey(song, diff);
 		if (!songScores.exists(daSong))
 			setScore(daSong, 0);
 
@@ -93,7 +100,7 @@ class Highscore
 
 	public static function getRating(song:String, diff:Int):Float
 	{
-		var daSong:String = formatSong(song, diff);
+		var daSong:String = scoreKey(song, diff);
 		if (!songRating.exists(daSong))
 			setRating(daSong, 0);
 

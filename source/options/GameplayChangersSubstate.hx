@@ -19,6 +19,14 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 	function getOptions()
 	{
+		var mania:GameplayOption = new GameplayOption('Mania', 'mania', INT, 4);
+		mania.scrollSpeed = 4;
+		mania.minValue = 1;
+		mania.maxValue = 9;
+		mania.changeValue = 1;
+		mania.displayFormat = '%vK';
+		optionsArray.push(mania);
+
 		var goption:GameplayOption = new GameplayOption('Scroll Type', 'scrolltype', STRING, 'multiplicative', ["multiplicative", "constant"]);
 		optionsArray.push(goption);
 
@@ -152,8 +160,8 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 		if (controls.BACK)
 		{
-			close();
 			ClientPrefs.saveSettings();
+			close();
 			FlxG.sound.play(Paths.sound('cancelMenu'));
 		}
 

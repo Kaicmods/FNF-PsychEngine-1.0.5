@@ -17,7 +17,7 @@ class ControlsSubState extends MusicBeatSubstate
 
 	//Show on gamepad - Display name - Save file key - Rebind display name
 	var options:Array<Dynamic> = [
-		[true, 'NOTES'],
+		[true, 'NOTES 4K'],
 		[true, 'Left', 'note_left', 'Note Left'],
 		[true, 'Down', 'note_down', 'Note Down'],
 		[true, 'Up', 'note_up', 'Note Up'],
@@ -43,6 +43,32 @@ class ControlsSubState extends MusicBeatSubstate
 		[false, 'Key 1', 'debug_1', 'Debug Key #1'],
 		[false, 'Key 2', 'debug_2', 'Debug Key #2']
 	];
+	var curMania:Int = 4;
+	var noteRows:Int = 4;
+	function swapMania()
+	{
+		curMania = curMania % 9 + 1;
+		var binds:Array<String> = backend.Mania.binds(curMania);
+		var rows:Array<Dynamic> = [];
+		for (i in 0...curMania)
+		{
+			var name:String = curMania == 4 ? ['Left', 'Down', 'Up', 'Right'][i] : 'Key ${i + 1}';
+			var full:String = curMania == 4 ? 'Note $name' : '${curMania}K Note ${i + 1}';
+			var row:Array<Dynamic> = [curMania == 4, name, binds[i], full]; // controle (gamepad) só no 4K
+			rows.push(row);
+		}
+
+		options = [options[0]].concat(rows).concat(options.slice(1 + noteRows));
+		var title:Array<Dynamic> = [true, 'NOTES ${curMania}K'];
+		options[0] = title;
+		noteRows = curMania;
+
+		curSelected = 0;
+		createTexts();
+		updateText();
+		FlxG.sound.play(Paths.sound('scrollMenu'));
+	}
+
 	var curOptions:Array<Int>;
 	var curOptionsValid:Array<Int>;
 	static var defaultKey:String = 'Reset to Default Keys';
@@ -286,6 +312,7 @@ class ControlsSubState extends MusicBeatSubstate
 				return;
 			}
 			if(FlxG.keys.justPressed.CONTROL || FlxG.gamepads.anyJustPressed(LEFT_SHOULDER) || FlxG.gamepads.anyJustPressed(RIGHT_SHOULDER)) swapMode();
+			if(FlxG.keys.justPressed.ALT) swapMania();
 
 			if(FlxG.keys.justPressed.LEFT || FlxG.keys.justPressed.RIGHT || FlxG.gamepads.anyJustPressed(DPAD_LEFT) || FlxG.gamepads.anyJustPressed(DPAD_RIGHT) ||
 				FlxG.gamepads.anyJustPressed(LEFT_STICK_DIGITAL_LEFT) || FlxG.gamepads.anyJustPressed(LEFT_STICK_DIGITAL_RIGHT)) updateAlt(true);
