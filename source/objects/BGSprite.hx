@@ -1,6 +1,6 @@
 package objects;
 
-class BGSprite extends FlxSprite
+class BGSprite extends ScaledSprite
 {
 	private var idleAnim:String;
 	public function new(image:String, x:Float = 0, y:Float = 0, ?scrollX:Float = 1, ?scrollY:Float = 1, ?animArray:Array<String> = null, ?loop:Bool = false) {
@@ -18,7 +18,7 @@ class BGSprite extends FlxSprite
 			}
 		} else {
 			if(image != null) {
-				loadGraphic(Paths.image(image));
+				loadImage(image);
 			}
 			active = false;
 		}

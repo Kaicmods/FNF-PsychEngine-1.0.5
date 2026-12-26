@@ -560,7 +560,8 @@ class LoadingState extends MusicBeatState
 					for (sprite in stageData.objects)
 					{
 						if(sprite.type == 'sprite' || sprite.type == 'animatedSprite')
-							if((sprite.filters < 0 || StageData.validateVisibility(sprite.filters)) && !imgs.contains(sprite.image))
+							if((sprite.filters < 0 || StageData.validateVisibility(sprite.filters)) && !imgs.contains(sprite.image)
+								&& !(sprite.type == 'sprite' && backend.LowSprites.canUseStatic(sprite.image)))
 								imgs.push(sprite.image);
 					}
 				}

@@ -40,7 +40,7 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 		addOption(option);
 
 		var option:Option = new Option('Sprite Quality',
-			"Reduces character images to save memory.\nApplies on the next song.",
+			"Reduces character and stage images to save memory.\nApplies on the next song.",
 			'spriteQuality',
 			STRING,
 			['100%', '75%', '50%']);

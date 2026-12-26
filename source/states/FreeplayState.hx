@@ -108,6 +108,9 @@ class FreeplayState extends MusicBeatState
 		
 		persistentUpdate = true;
 		PlayState.isStoryMode = false;
+		#if MODS_ALLOWED
+		backend.ModImporter.run('mods'); // converte mods V-Slice e Codename
+		#end
 		WeekData.reloadWeekFiles(false);
 
 		#if DISCORD_ALLOWED
@@ -540,65 +543,110 @@ class FreeplayState extends MusicBeatState
 		new flixel.util.FlxTimer().start(0.85, function(_) onDone());
 	}
 
-	// TAB: digite para pular até a música; cima/baixo vê outros resultados
+	// TAB: busca com lista de resultados (nome da música ou do mod)
+	var results:Array<Int> = [];
+	var resultIndex:Int = 0;
+	var searchBG:FlxSprite;
+
 	function openSearch()
 	{
 		searching = true;
 		query = '';
 		if(searchText == null)
 		{
-			searchText = new FlxText(0, 90, FlxG.width, '', 28);
-			searchText.setFormat(Paths.font('vcr.ttf'), 28, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
+			searchBG = new FlxSprite(240, 80).makeGraphic(800, 440, FlxColor.BLACK);
+			searchBG.alpha = 0.85;
+			searchBG.scrollFactor.set();
+			add(searchBG);
+			searchText = new FlxText(260, 100, 760, '', 26);
+			searchText.setFormat(Paths.font('vcr.ttf'), 26, FlxColor.WHITE, LEFT);
 			searchText.scrollFactor.set();
 			add(searchText);
 			FlxG.stage.addEventListener(openfl.events.KeyboardEvent.KEY_DOWN, onSearchKey);
 		}
-		searchText.visible = true;
-		refreshSearchText(true);
+		searchText.visible = searchBG.visible = true;
+		updateResults();
 	}
 
-	function refreshSearchText(found:Bool)
-		searchText.text = 'SEARCH: ${query}_' + (found ? '' : '  (nothing found)') + '\nENTER / ESC: close';
-
-	function findSong(from:Int, step:Int):Bool
+	function closeSearch()
 	{
-		var wanted:String = query.toLowerCase();
-		for (n in 0...songs.length)
+		searching = false;
+		searchCooldown = 2;
+		searchText.visible = searchBG.visible = false;
+	}
+
+	// ignora maiúsculas, espaços, hífens e acentos
+	function simplify(text:String):String
+	{
+		var result:String = text.toLowerCase();
+		var accents:Array<String> = ['á', 'à', 'â', 'ã', 'é', 'ê', 'í', 'ó', 'ô', 'õ', 'ú', 'ç'];
+		var plain:Array<String> = ['a', 'a', 'a', 'a', 'e', 'e', 'i', 'o', 'o', 'o', 'u', 'c'];
+		for (i => letter in accents)
+			result = StringTools.replace(result, letter, plain[i]);
+		for (symbol in [' ', '-', '_', "'", '.'])
+			result = StringTools.replace(result, symbol, '');
+		return result;
+	}
+
+	function updateResults()
+	{
+		var wanted:String = simplify(query);
+		var first:Array<Int> = [];
+		var others:Array<Int> = [];
+		for (i => song in songs)
 		{
-			var i:Int = FlxMath.wrap(from + n * step, 0, songs.length - 1);
-			if(songs[i].songName.toLowerCase().indexOf(wanted) >= 0)
-			{
-				lerpSelected = i;
-				changeSelection(i - curSelected, false);
-				return true;
-			}
+			var name:String = simplify(song.songName);
+			if(name.indexOf(wanted) == 0) first.push(i); // começa com o texto: vem antes
+			else if(name.indexOf(wanted) > 0 || (song.folder != null && simplify(song.folder).indexOf(wanted) >= 0)) others.push(i);
 		}
-		return false;
+		results = first.concat(others);
+		resultIndex = 0;
+		drawResults();
+	}
+
+	function drawResults()
+	{
+		var text:String = 'SEARCH: ${query}_\n${results.length} found\n\n';
+		var start:Int = Std.int(Math.max(0, resultIndex - 4));
+		for (n in start...Std.int(Math.min(results.length, start + 9)))
+		{
+			var song = songs[results[n]];
+			var line:String = (n == resultIndex ? '> ' : '  ') + song.songName;
+			if(song.folder != null && song.folder.length > 0) line += '  [${song.folder}]';
+			if(line.length > 50) line = line.substr(0, 47) + '...';
+			text += line + '\n';
+		}
+		searchText.text = text + '\nUP/DOWN: choose   ENTER: go   ESC: cancel';
 	}
 
 	function onSearchKey(event:openfl.events.KeyboardEvent)
 	{
 		if(!searching || subState != null) return;
 
-		var found:Bool = true;
 		switch(event.keyCode)
 		{
-			case 13 | 27 | 9: // Enter, Esc, Tab
-				searching = false;
-				searchCooldown = 2;
-				searchText.visible = false;
+			case 13: // Enter
+				if(results.length > 0)
+				{
+					lerpSelected = results[resultIndex];
+					changeSelection(results[resultIndex] - curSelected, false);
+				}
+				closeSearch();
 				return;
-			case 38: found = findSong(curSelected - 1, -1);
-			case 40: found = findSong(curSelected + 1, 1);
+			case 27 | 9: // Esc, Tab
+				closeSearch();
+				return;
+			case 38 | 40:
+				if(results.length > 0) resultIndex = FlxMath.wrap(resultIndex + (event.keyCode == 40 ? 1 : -1), 0, results.length - 1);
+				drawResults();
 			case 8:
 				query = query.substr(0, query.length - 1);
-				if(query.length > 0) found = findSong(curSelected, 1);
+				updateResults();
 			default:
 				if(event.charCode < 32 || event.charCode == 127) return;
 				query += String.fromCharCode(event.charCode);
-				found = findSong(curSelected, 1);
+				updateResults();
 		}
-		refreshSearchText(found);
 	}
 
 	function getVocalFromCharacter(char:String)

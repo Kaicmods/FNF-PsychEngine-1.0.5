@@ -36,6 +36,52 @@ class LowSprites
 		#end
 	}
 
+	// imagens paradas (stages)
+	public static function canUseStatic(image:String):Bool
+	{
+		#if sys
+		return factor() < 1 && image != null && image.length > 0 && FileSystem.exists(path(image, '.png'));
+		#else
+		return false;
+		#end
+	}
+
+	public static function loadStatic(image:String):FlxGraphic
+	{
+		#if sys
+		try
+		{
+			return reduce(path(image, '.png'), factor());
+		}
+		catch(e:Dynamic)
+		{
+			trace('LowSprites: falha em $image: $e');
+		}
+		#end
+		return null;
+	}
+
+	#if sys
+	static function reduce(file:String, q:Float):FlxGraphic
+	{
+		var graphicKey:String = 'lowq${ClientPrefs.data.spriteQuality}:$file';
+		var graphic:FlxGraphic = Paths.currentTrackedAssets.get(graphicKey);
+		if(graphic != null)
+		{
+			Paths.localTrackedAssets.push(graphicKey);
+			return graphic;
+		}
+
+		var source:BitmapData = BitmapData.fromFile(file);
+		var small:BitmapData = new BitmapData(Math.ceil(source.width * q), Math.ceil(source.height * q), true, 0);
+		var matrix:Matrix = new Matrix();
+		matrix.scale(q, q);
+		small.draw(source, matrix, null, null, null, true);
+		source.dispose();
+		return Paths.cacheBitmap(graphicKey, null, small);
+	}
+	#end
+
 	// devolve null se algo falhar, e o jogo usa a imagem original
 	public static function load(image:String):FlxAtlasFrames
 	{
@@ -44,22 +90,7 @@ class LowSprites
 		{
 			var key:String = StringTools.trim(image);
 			var q:Float = factor();
-			var file:String = path(key, '.png');
-			var graphicKey:String = 'lowq${ClientPrefs.data.spriteQuality}:$file';
-
-			var graphic:FlxGraphic = Paths.currentTrackedAssets.get(graphicKey);
-			if(graphic != null)
-				Paths.localTrackedAssets.push(graphicKey);
-			else
-			{
-				var source:BitmapData = BitmapData.fromFile(file);
-				var small:BitmapData = new BitmapData(Math.ceil(source.width * q), Math.ceil(source.height * q), true, 0);
-				var matrix:Matrix = new Matrix();
-				matrix.scale(q, q);
-				small.draw(source, matrix, null, null, null, true);
-				source.dispose();
-				graphic = Paths.cacheBitmap(graphicKey, null, small);
-			}
+			var graphic:FlxGraphic = reduce(path(key, '.png'), q);
 
 			var xml:Xml = Xml.parse(File.getContent(path(key, '.xml')));
 			for (node in xml.firstElement().elements())

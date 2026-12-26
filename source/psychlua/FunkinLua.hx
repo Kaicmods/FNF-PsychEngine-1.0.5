@@ -940,7 +940,7 @@ class FunkinLua {
 			var leSprite:ModchartSprite = new ModchartSprite(x, y);
 			if(image != null && image.length > 0)
 			{
-				leSprite.loadGraphic(Paths.image(image));
+				leSprite.loadImage(image);
 			}
 			MusicBeatState.getVariables().set(tag, leSprite);
 			leSprite.active = true;
