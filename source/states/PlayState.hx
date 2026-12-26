@@ -1392,6 +1392,7 @@ class PlayState extends MusicBeatState
 				swagNote.mustPress = gottaHitNote;
 				swagNote.sustainLength = holdLength;
 				swagNote.noteType = noteType;
+				if(noteType == null || noteType == '') Mania.paint(swagNote.rgbShader, lane);
 	
 				swagNote.scrollFactor.set();
 				unspawnNotes.push(swagNote);
@@ -1410,6 +1411,7 @@ class PlayState extends MusicBeatState
 						sustainNote.mustPress = swagNote.mustPress;
 						sustainNote.gfNote = swagNote.gfNote;
 						sustainNote.noteType = swagNote.noteType;
+						if(noteType == null || noteType == '') Mania.paint(sustainNote.rgbShader, lane);
 						sustainNote.scrollFactor.set();
 						sustainNote.parent = swagNote;
 						unspawnNotes.push(sustainNote);
@@ -1553,6 +1555,7 @@ class PlayState extends MusicBeatState
 
 			var babyArrow:StrumNote = new StrumNote(strumLineX, strumLineY, Mania.dir(i), player);
 			babyArrow.ID = i;
+			Mania.paint(babyArrow.rgbShader, i);
 			babyArrow.downScroll = ClientPrefs.data.downScroll;
 			if (!isStoryMode && !skipArrowStartTween)
 			{

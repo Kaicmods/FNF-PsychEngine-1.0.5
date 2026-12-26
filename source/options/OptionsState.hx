@@ -7,6 +7,7 @@ class OptionsState extends MusicBeatState
 {
 	var options:Array<String> = [
 		'Note Colors',
+		'Mania Colors',
 		'Controls',
 		'Adjust Delay and Combo',
 		'Graphics',
@@ -24,6 +25,8 @@ class OptionsState extends MusicBeatState
 		{
 			case 'Note Colors':
 				openSubState(new options.NotesColorSubState());
+			case 'Mania Colors':
+				openSubState(new options.ManiaColorsSubState());
 			case 'Controls':
 				openSubState(new options.ControlsSubState());
 			case 'Graphics':

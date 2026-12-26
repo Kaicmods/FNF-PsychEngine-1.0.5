@@ -54,6 +54,53 @@ class FreeplayState extends MusicBeatState
 
 	var player:MusicPlayer;
 
+	var starting:Bool = false;
+	var searching:Bool = false;
+	var searchCooldown:Int = 0;
+	var query:String = '';
+	var searchText:FlxText;
+
+	var scrollTrack:FlxSprite;
+	var scrollThumb:FlxSprite;
+	var draggingBar:Bool = false;
+	static inline var BAR_TOP:Float = 100;
+
+	function createScrollBar()
+	{
+		scrollTrack = new FlxSprite(FlxG.width - 24, BAR_TOP).makeGraphic(14, Std.int(FlxG.height - BAR_TOP - 50), FlxColor.BLACK);
+		scrollTrack.alpha = 0.6;
+		scrollTrack.scrollFactor.set();
+		add(scrollTrack);
+		scrollThumb = new FlxSprite(scrollTrack.x, BAR_TOP).makeGraphic(14, 60, FlxColor.WHITE);
+		scrollThumb.scrollFactor.set();
+		add(scrollThumb);
+		FlxG.mouse.visible = true;
+	}
+
+	function updateScrollBar()
+	{
+		if(scrollThumb == null || songs.length < 2) return;
+
+		var space:Float = scrollTrack.height - scrollThumb.height;
+		if(FlxG.mouse.justPressed && !player.playingMusic
+			&& FlxG.mouse.screenX >= scrollTrack.x - 12
+			&& FlxG.mouse.screenY >= BAR_TOP && FlxG.mouse.screenY <= BAR_TOP + scrollTrack.height)
+			draggingBar = true;
+		if(!FlxG.mouse.pressed) draggingBar = false;
+
+		if(draggingBar)
+		{
+			var percent:Float = FlxMath.bound((FlxG.mouse.screenY - BAR_TOP - scrollThumb.height / 2) / space, 0, 1);
+			var target:Int = Math.round(percent * (songs.length - 1));
+			if(target != curSelected)
+			{
+				lerpSelected = target;
+				changeSelection(target - curSelected, false);
+			}
+		}
+		scrollThumb.y = BAR_TOP + space * (curSelected / (songs.length - 1));
+	}
+
 	override function create()
 	{
 		//Paths.clearStoredMemory();
@@ -110,13 +157,6 @@ class FreeplayState extends MusicBeatState
 		add(bg);
 		bg.screenCenter();
 
-		// painel atrás da lista, com uma linha de destaque
-		var listPanel:FlxSprite = new FlxSprite().makeGraphic(760, FlxG.height, 0xFF15122B);
-		listPanel.alpha = 0.45;
-		add(listPanel);
-		var accent:FlxSprite = new FlxSprite(760).makeGraphic(6, FlxG.height, 0xFF7C5CFF);
-		add(accent);
-
 		grpSongs = new FlxTypedGroup<Alphabet>();
 		add(grpSongs);
 
@@ -131,8 +171,8 @@ class FreeplayState extends MusicBeatState
 		scoreText = new FlxText(FlxG.width * 0.7, 5, 0, "", 32);
 		scoreText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, RIGHT);
 
-		scoreBG = new FlxSprite(scoreText.x - 6, 0).makeGraphic(1, 66, 0xFF1B1538);
-		scoreBG.alpha = 0.9;
+		scoreBG = new FlxSprite(scoreText.x - 6, 0).makeGraphic(1, 66, 0xFF000000);
+		scoreBG.alpha = 0.6;
 		add(scoreBG);
 
 		diffText = new FlxText(scoreText.x, scoreText.y + 36, 0, "", 24);
@@ -160,16 +200,17 @@ class FreeplayState extends MusicBeatState
 
 		curDifficulty = Math.round(Math.max(0, Difficulty.defaultList.indexOf(lastDifficultyName)));
 
-		bottomBG = new FlxSprite(0, FlxG.height - 26).makeGraphic(FlxG.width, 26, 0xFF1B1538);
-		bottomBG.alpha = 0.9;
+		bottomBG = new FlxSprite(0, FlxG.height - 26).makeGraphic(FlxG.width, 26, 0xFF000000);
+		bottomBG.alpha = 0.6;
 		add(bottomBG);
 
-		var leText:String = Language.getPhrase("freeplay_tip", "Press SPACE to listen to the Song / Press CTRL to open the Gameplay Changers Menu / Press RESET to Reset your Score and Accuracy.");
+		var leText:String = Language.getPhrase("freeplay_tip", "Press SPACE to listen to the Song / Press CTRL to open the Gameplay Changers Menu / Press RESET to Reset your Score and Accuracy.") + ' / TAB: Search';
 		bottomString = leText;
 		var size:Int = 16;
 		bottomText = new FlxText(bottomBG.x, bottomBG.y + 4, FlxG.width, leText, size);
 		bottomText.setFormat(Paths.font("vcr.ttf"), size, FlxColor.WHITE, CENTER);
 		bottomText.scrollFactor.set();
+		createScrollBar();
 		add(bottomText);
 		
 		player = new MusicPlayer(this);
@@ -208,6 +249,26 @@ class FreeplayState extends MusicBeatState
 	{
 		if(WeekData.weeksList.length < 1)
 			return;
+
+		if(starting)
+		{
+			super.update(elapsed);
+			return;
+		}
+		if(searching || searchCooldown > 0)
+		{
+			if(searchCooldown > 0) searchCooldown--;
+			updateTexts(elapsed);
+			super.update(elapsed);
+			return;
+		}
+		updateScrollBar();
+
+		if(FlxG.keys.justPressed.TAB && !player.playingMusic)
+		{
+			openSearch();
+			return;
+		}
 
 		if (FlxG.sound.music.volume < 0.7)
 			FlxG.sound.music.volume += 0.5 * elapsed;
@@ -431,15 +492,19 @@ class FreeplayState extends MusicBeatState
 				trace('CHANGED MOD DIRECTORY, RELOADING STUFF');
 				Paths.freeGraphicsFromMemory();
 			}
-			LoadingState.prepareToSong();
-			LoadingState.loadAndSwitchState(new PlayState());
-			#if !SHOW_LOADING_SCREEN FlxG.sound.music.stop(); #end
-			stopMusicPlay = true;
+			playStartAnimation(function()
+			{
+				LoadingState.prepareToSong();
+				LoadingState.loadAndSwitchState(new PlayState());
+				#if !SHOW_LOADING_SCREEN FlxG.sound.music.stop(); #end
+				stopMusicPlay = true;
 
-			destroyFreeplayVocals();
-			#if (MODS_ALLOWED && DISCORD_ALLOWED)
-			DiscordClient.loadModRPC();
-			#end
+				destroyFreeplayVocals();
+				#if (MODS_ALLOWED && DISCORD_ALLOWED)
+				DiscordClient.loadModRPC();
+				#end
+			});
+			return;
 		}
 		else if(controls.RESET && !player.playingMusic)
 		{
@@ -452,6 +517,90 @@ class FreeplayState extends MusicBeatState
 		super.update(elapsed);
 	}
 	
+	function playStartAnimation(onDone:Void->Void)
+	{
+		starting = true;
+		FlxG.sound.play(Paths.sound('confirmMenu'));
+		FlxG.camera.flash(0x88FFFFFF, 0.4);
+
+		for (i in _lastVisibles)
+		{
+			if(i == curSelected)
+			{
+				flixel.effects.FlxFlicker.flicker(songItems[i], 0.8, 0.06, true);
+				flixel.tweens.FlxTween.tween(songItems[i], {x: songItems[i].x + 120}, 0.7, {ease: flixel.tweens.FlxEase.backOut});
+			}
+			else
+			{
+				flixel.tweens.FlxTween.tween(songItems[i], {x: -900, alpha: 0}, 0.5, {ease: flixel.tweens.FlxEase.backIn});
+				flixel.tweens.FlxTween.tween(iconArray[i], {alpha: 0}, 0.3);
+			}
+		}
+		flixel.tweens.FlxTween.tween(FlxG.camera, {zoom: 1.08}, 0.8, {ease: flixel.tweens.FlxEase.quadIn});
+		new flixel.util.FlxTimer().start(0.85, function(_) onDone());
+	}
+
+	// TAB: digite para pular até a música; cima/baixo vê outros resultados
+	function openSearch()
+	{
+		searching = true;
+		query = '';
+		if(searchText == null)
+		{
+			searchText = new FlxText(0, 90, FlxG.width, '', 28);
+			searchText.setFormat(Paths.font('vcr.ttf'), 28, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
+			searchText.scrollFactor.set();
+			add(searchText);
+			FlxG.stage.addEventListener(openfl.events.KeyboardEvent.KEY_DOWN, onSearchKey);
+		}
+		searchText.visible = true;
+		refreshSearchText(true);
+	}
+
+	function refreshSearchText(found:Bool)
+		searchText.text = 'SEARCH: ${query}_' + (found ? '' : '  (nothing found)') + '\nENTER / ESC: close';
+
+	function findSong(from:Int, step:Int):Bool
+	{
+		var wanted:String = query.toLowerCase();
+		for (n in 0...songs.length)
+		{
+			var i:Int = FlxMath.wrap(from + n * step, 0, songs.length - 1);
+			if(songs[i].songName.toLowerCase().indexOf(wanted) >= 0)
+			{
+				lerpSelected = i;
+				changeSelection(i - curSelected, false);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	function onSearchKey(event:openfl.events.KeyboardEvent)
+	{
+		if(!searching || subState != null) return;
+
+		var found:Bool = true;
+		switch(event.keyCode)
+		{
+			case 13 | 27 | 9: // Enter, Esc, Tab
+				searching = false;
+				searchCooldown = 2;
+				searchText.visible = false;
+				return;
+			case 38: found = findSong(curSelected - 1, -1);
+			case 40: found = findSong(curSelected + 1, 1);
+			case 8:
+				query = query.substr(0, query.length - 1);
+				if(query.length > 0) found = findSong(curSelected, 1);
+			default:
+				if(event.charCode < 32 || event.charCode == 127) return;
+				query += String.fromCharCode(event.charCode);
+				found = findSong(curSelected, 1);
+		}
+		refreshSearchText(found);
+	}
+
 	function getVocalFromCharacter(char:String)
 	{
 		try
@@ -618,6 +767,8 @@ class FreeplayState extends MusicBeatState
 
 	override function destroy():Void
 	{
+		FlxG.mouse.visible = false;
+		FlxG.stage.removeEventListener(openfl.events.KeyboardEvent.KEY_DOWN, onSearchKey);
 		super.destroy();
 
 		FlxG.autoPause = ClientPrefs.data.autoPause;

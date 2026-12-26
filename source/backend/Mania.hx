@@ -11,7 +11,7 @@ class Mania
 
 	static var dirs:Array<Array<Int>> = [
 		[2], [0, 3], [0, 2, 3], [0, 1, 2, 3], [0, 1, 2, 2, 3],
-		[0, 2, 3, 0, 1, 3], [0, 2, 3, 2, 0, 1, 3], [0, 1, 2, 3, 0, 1, 2, 3], [0, 1, 2, 3, 2, 0, 1, 2, 3]
+		[0, 1, 3, 0, 2, 3], [0, 2, 3, 2, 0, 1, 3], [0, 1, 2, 3, 0, 1, 2, 3], [0, 1, 2, 3, 2, 0, 1, 2, 3]
 	];
 
 	static function get_spacing():Float return keys <= 5 ? 112 : 560 / keys;
@@ -26,6 +26,38 @@ class Mania
 	{
 		if(count == 4) return ['note_left', 'note_down', 'note_up', 'note_right'];
 		return [for (i in 0...count) 'k${count}_$i'];
+	}
+
+	// cores por pista (5K a 9K já começam com cores diferentes)
+	public static var palette:Array<Int> = [0xFFC24B99, 0xFF00E5FF, 0xFF12FA05, 0xFFF9393F, 0xFFFFD500,
+		0xFFFF7A00, 0xFF7C5CFF, 0xFF2F6BFF, 0xFFFF6FCF, 0xFFFFFFFF, 0xFF8B4A2B, 0xFF00A86B];
+	static var defaults:Array<Int> = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+	static var laneShaders:Map<String, shaders.RGBPalette> = [];
+
+	public static function color(count:Int, lane:Int):Null<Int>
+	{
+		var saved:Null<Int> = ClientPrefs.data.maniaColors.get('${count}_$lane');
+		if(saved != null) return saved;
+		return count > 4 ? palette[defaults[lane]] : null;
+	}
+
+	public static function paint(target:shaders.RGBPalette.RGBShaderReference, lane:Int)
+	{
+		var value:Null<Int> = color(keys, lane);
+		if(value == null) return;
+
+		var id:String = '$lane:$value';
+		var shared = laneShaders.get(id);
+		if(shared == null)
+		{
+			shared = new shaders.RGBPalette();
+			var main:flixel.util.FlxColor = value;
+			shared.r = main;
+			shared.g = 0xFFFFFFFF;
+			shared.b = main.getDarkened(0.55);
+			laneShaders.set(id, shared);
+		}
+		target.useShared(shared);
 	}
 
 	// estado do rechart

@@ -21,19 +21,19 @@ class PsychUIBox extends FlxSpriteGroup
 	public var bg:FlxSprite;
 
 	public var selectedStyle:UIStyleData = {
-		bgColor: 0xFF7C5CFF,
-		textColor: FlxColor.WHITE,
+		bgColor: FlxColor.WHITE,
+		textColor: FlxColor.BLACK,
 		bgAlpha: 1
 	};
 	public var hoverStyle:UIStyleData = {
-		bgColor: 0xFF4A3D8F,
-		textColor: FlxColor.WHITE,
-		bgAlpha: 1
+		bgColor: FlxColor.WHITE,
+		textColor: FlxColor.BLACK,
+		bgAlpha: 0.6
 	};
 	public var unselectedStyle:UIStyleData = {
-		bgColor: 0xFF221D40,
-		textColor: 0xFFCFC8FF,
-		bgAlpha: 0.95
+		bgColor: FlxColor.BLACK,
+		textColor: FlxColor.WHITE,
+		bgAlpha: 0.6
 	};
 
 	public var canMove:Bool = true;
@@ -46,8 +46,8 @@ class PsychUIBox extends FlxSpriteGroup
 		super(x, y);
 		
 		bg = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
-		bg.color = 0xFF141226;
-		bg.alpha = 0.85;
+		bg.color = FlxColor.BLACK;
+		bg.alpha = 0.6;
 		add(bg);
 
 		if(tabs != null)

@@ -112,6 +112,21 @@ class RGBShaderReference
 		return (enabled = value);
 	}
 
+	// usa uma paleta compartilhada (cores por pista)
+	public function useShared(palette:RGBPalette)
+	{
+		parent = _original = palette;
+		allowNew = true;
+		@:bypassAccessor
+		{
+			r = palette.r;
+			g = palette.g;
+			b = palette.b;
+			mult = palette.mult;
+		}
+		_owner.shader = enabled ? palette.shader : null;
+	}
+
 	public var allowNew = true;
 	private function cloneOriginal()
 	{
