@@ -323,7 +323,7 @@ class HScript extends Iris
 				if(libPackage.length > 0)
 					str = libPackage + '.';
 
-				set(libName, Type.resolveClass(str + libName));
+				set(libName, psychlua.Compat.resolveClass(str + libName));
 			}
 			catch (e:IrisError) {
 				Iris.error(Printer.errorToString(e, false), this.interp.posInfos());
@@ -393,7 +393,7 @@ class HScript extends Iris
 			else if (libName == null)
 				libName = '';
 
-			var c:Dynamic = Type.resolveClass(str + libName);
+			var c:Dynamic = psychlua.Compat.resolveClass(str + libName);
 			if (c == null)
 				c = Type.resolveEnum(str + libName);
 
