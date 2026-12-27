@@ -195,6 +195,38 @@ class ModImporter
 					if(who != null) focus.push([e.t, Std.parseInt(Std.string(who)) == 0 ? 1 : 0]);
 				}
 
+		var events:Array<Array<Dynamic>> = [];
+		if(chart.events != null)
+			for (e in (chart.events : Array<Dynamic>))
+			{
+				var v:Dynamic = e.v;
+				var step:Float = bpms.length > 0 && bpms[0][1] > 0 ? 15 / bpms[0][1] : 0.1; // segundos por step
+				switch((e.e : String))
+				{
+					case 'FocusCamera':
+						var who:Dynamic = Std.isOfType(v, Int) ? v : Reflect.field(v, 'char');
+						var index:Null<Int> = Std.parseInt(Std.string(who));
+						if(index != null && index >= 0 && index <= 2)
+							addEvent(root, events, e.t, 'Focus Camera', ['boyfriend', 'dad', 'gf'][index], '');
+					case 'ZoomCamera':
+						var mode:String = v.mode == null ? 'stage' : v.mode;
+						var time:Float = v.ease == 'INSTANT' ? 0 : num(v.duration, 4) * step;
+						addEvent(root, events, e.t, 'Zoom Camera', mode + ':' + num(v.zoom, 1), Std.string(time));
+					case 'PlayAnimation':
+						var target:String = switch(Std.string(v.target))
+						{
+							case 'bf' | 'boyfriend': 'bf';
+							case 'gf' | 'girlfriend': 'gf';
+							default: 'dad';
+						}
+						addEvent(root, events, e.t, 'Play Animation', Std.string(v.anim), target);
+					case 'ScrollSpeed':
+						addEvent(root, events, e.t, 'Change Scroll Speed', Std.string(num(v.scroll, 1)), Std.string(num(v.duration, 4) * step));
+					default: // eventos do próprio mod: mantém o nome para scripts Lua
+						addEvent(root, events, e.t, e.e, v == null ? '' : Json.stringify(v), '');
+				}
+			}
+
 		var found:Array<String> = Reflect.fields(chart.notes);
 		for (diff in found)
 		{
@@ -211,7 +243,7 @@ class ModImporter
 			var speed:Dynamic = chart.scrollSpeed == null ? null : Reflect.field(chart.scrollSpeed, diff);
 			if(speed == null && chart.scrollSpeed != null) speed = Reflect.field(chart.scrollSpeed, 'default');
 
-			writeChart(root, song, diff, notes, bpms, focus, {
+			writeChart(root, song, diff, notes, bpms, focus, events, {
 				player1: chars.player, player2: chars.opponent, gfVersion: chars.girlfriend,
 				stage: FileSystem.exists('$root/data/stages/${play.stage}.json') ? play.stage : stageName(play.stage), speed: speed == null ? 1.5 : speed
 			});
@@ -277,9 +309,29 @@ class ModImporter
 			var bpm:Float = meta.bpm == null ? 100 : meta.bpm;
 			var bpms:Array<Array<Float>> = [[0, bpm]];
 			var focus:Array<Array<Float>> = [];
+			var events:Array<Array<Dynamic>> = [];
 			if(chart.events != null)
 				for (e in (chart.events : Array<Dynamic>))
 				{
+					var params:Array<Dynamic> = e.params == null ? [] : e.params;
+					switch((e.name : String))
+					{
+						case 'Camera Movement':
+							var line:Dynamic = lines[Std.int(num(params[0], 0))];
+							if(line != null)
+								addEvent(root, events, e.time, 'Focus Camera', line.type == 1 ? 'boyfriend' : (line.type == 0 ? 'dad' : 'gf'), '');
+						case 'Play Animation':
+							var line:Dynamic = lines[Std.int(num(params[0], 0))];
+							var target:String = line != null && line.type == 1 ? 'bf' : (line != null && line.type == 2 ? 'gf' : 'dad');
+							addEvent(root, events, e.time, 'Play Animation', Std.string(params[1]), target);
+						case 'Add Camera Zoom':
+							var hud:Bool = params[1] == 'camHUD';
+							addEvent(root, events, e.time, 'Add Camera Zoom', hud ? '0' : Std.string(params[0]), hud ? Std.string(params[0]) : '0');
+						case 'BPM Change':
+						default:
+							addEvent(root, events, e.time, e.name, params.length > 0 ? Std.string(params[0]) : '',
+								params.length > 1 ? Std.string(params[1]) : '');
+					}
 					if(e.name == 'BPM Change') bpms.push([e.time, e.params[0]]);
 					else if(e.name == 'Camera Movement')
 					{
@@ -288,7 +340,7 @@ class ModImporter
 					}
 				}
 
-			writeChart(root, song, diff, notes, bpms, focus, {
+			writeChart(root, song, diff, notes, bpms, focus, events, {
 				player1: player1, player2: player2, gfVersion: gf,
 				stage: chart.stage == null ? 'stage' : chart.stage,
 				speed: chart.scrollSpeed == null ? 1.5 : chart.scrollSpeed
@@ -304,8 +356,83 @@ class ModImporter
 		addSong(songs, diffs, song, icon, found);
 	}
 
+	static function sorted(events:Array<Array<Dynamic>>):Array<Array<Dynamic>>
+	{
+		var copy:Array<Array<Dynamic>> = events.copy();
+		copy.sort(function(a, b) return Reflect.compare((a[0] : Float), (b[0] : Float)));
+		return copy;
+	}
+
+	static function script(root:String, folder:String, name:String, code:String)
+	{
+		makeDirs('$root/$folder');
+		if(!FileSystem.exists('$root/$folder/$name.lua')) File.saveContent('$root/$folder/$name.lua', code);
+	}
+
+	static function addEvent(root:String, events:Array<Array<Dynamic>>, time:Float, name:String, value1:String, value2:String)
+	{
+		var list:Array<Array<String>> = [[name, value1, value2]];
+		var event:Array<Dynamic> = [time, list];
+		events.push(event);
+
+		if(name == 'Focus Camera')
+			script(root, 'custom_events', name, "function onEvent(name, value1, value2)\n"
+				+ "  if name == 'Focus Camera' then cameraSetTarget(value1) end\nend\n");
+		else if(name == 'Zoom Camera')
+			script(root, 'custom_events', name, "local base = nil\n"
+				+ "function onEvent(name, value1, value2)\n"
+				+ "  if name ~= 'Zoom Camera' then return end\n"
+				+ "  if base == nil then base = getProperty('defaultCamZoom') end\n"
+				+ "  local mode, zoom = string.match(value1, '(%a+):([%d%.]+)')\n"
+				+ "  zoom = tonumber(zoom) or 1\n"
+				+ "  if mode == 'stage' then zoom = zoom * base end\n"
+				+ "  local time = tonumber(value2) or 0\n"
+				+ "  setProperty('defaultCamZoom', zoom)\n"
+				+ "  if time > 0 then doTweenZoom('importZoom', 'camGame', zoom, time, 'sineInOut')\n"
+				+ "  else setProperty('camGame.zoom', zoom) end\n"
+				+ "end\n");
+	}
+
+	// nomes de notas especiais para os do Psych; os do mod ganham um script próprio
+	static function noteType(root:String, kind:String):String
+	{
+		if(kind == null || kind == '') return '';
+		switch(kind.toLowerCase())
+		{
+			case 'hurt' | 'hurt note': return 'Hurt Note';
+			case 'noanim' | 'no animation': return 'No Animation';
+			case 'alt' | 'alt anim' | 'alt animation': return 'Alt Animation';
+			case 'gf' | 'gf sing': return 'GF Sing';
+			case 'hey' | 'hey!': return 'Hey!';
+		}
+
+		var name:String = kind;
+		for (symbol in ['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+			name = StringTools.replace(name, symbol, '-');
+
+		var texture:String = null;
+		for (path in ['notes/$name', 'noteSkins/$name', name, 'NOTE_$name'])
+			for (folder in ['images', 'shared/images'])
+				if(texture == null && FileSystem.exists('$root/$folder/$path.png') && FileSystem.exists('$root/$folder/$path.xml'))
+					texture = image(root, path, null);
+
+		var colors:Array<String> = ['FFD500', 'FF3030', '7C5CFF', '00E5FF', 'FF7A00', '12FA05'];
+		var sum:Int = 0;
+		for (i in 0...name.length) sum += name.charCodeAt(i);
+		var change:String = texture != null ? "setPropertyFromGroup('unspawnNotes', i, 'texture', '" + texture + "')"
+			: "setPropertyFromGroup('unspawnNotes', i, 'rgbShader.r', getColorFromHex('" + colors[sum % colors.length] + "'))";
+
+		script(root, 'custom_notetypes', name, "-- criado pelo importador: edite para dar o efeito da nota\n"
+			+ "function onCreatePost()\n"
+			+ "  for i = 0, getProperty('unspawnNotes.length') - 1 do\n"
+			+ "    if getPropertyFromGroup('unspawnNotes', i, 'noteType') == [[" + name + "]] then\n"
+			+ "      " + change + "\n"
+			+ "    end\n  end\nend\n");
+		return name;
+	}
+
 	static function writeChart(root:String, song:String, diff:String, notes:Array<Array<Dynamic>>,
-		bpms:Array<Array<Float>>, focus:Array<Array<Float>>, info:Dynamic)
+		bpms:Array<Array<Float>>, focus:Array<Array<Float>>, events:Array<Array<Dynamic>>, info:Dynamic)
 	{
 		var folder:String = '$root/data/$song';
 		var path:String = '$folder/$song${diff == 'normal' ? '' : '-' + diff}.json';
@@ -314,6 +441,8 @@ class ModImporter
 		notes.sort(function(a, b) return Reflect.compare((a[0] : Float), (b[0] : Float)));
 		bpms.sort(function(a, b) return Reflect.compare(a[0], b[0]));
 		focus.sort(function(a, b) return Reflect.compare(a[0], b[0]));
+
+		for (note in notes) note[3] = noteType(root, note[3]);
 
 		var sections:Array<Dynamic> = [];
 		var time:Float = 0;
@@ -352,7 +481,7 @@ class ModImporter
 		makeDir('$root/data');
 		makeDir(folder);
 		File.saveContent(path, Json.stringify({
-			format: 'psych_v1', song: song, notes: sections, events: [], needsVoices: true, offset: 0,
+			format: 'psych_v1', song: song, notes: sections, events: sorted(events), needsVoices: true, offset: 0,
 			bpm: bpms.length > 0 ? bpms[0][1] : 100, speed: info.speed,
 			player1: info.player1, player2: info.player2, gfVersion: info.gfVersion, stage: info.stage
 		}));
@@ -497,7 +626,7 @@ class ModImporter
 		image(root, 'icons/icon-' + (data.healthIcon != null && data.healthIcon.id != null ? data.healthIcon.id : id), null);
 
 		saveCharacter(root, id, anims, images.join(','), scale, data.flipX == true,
-			position, pair(data.cameraOffsets, 0, 0),
+			position, flipX(pair(data.cameraOffsets, 0, 0), data.flipX == true),
 			data.healthIcon != null && data.healthIcon.id != null ? data.healthIcon.id : id,
 			num(data.singTime, 4), data.isPixel == true, [161, 161, 161]);
 	}
@@ -532,7 +661,7 @@ class ModImporter
 		}
 		var sprite:String = xml.get('sprite') == null ? id : xml.get('sprite');
 		saveCharacter(root, id, anims, image(root, 'characters/$sprite', null), num(xml.get('scale'), 1), xml.get('flipX') == 'true',
-			[num(xml.get('x'), 0), num(xml.get('y'), 0)], [num(xml.get('camx'), 0), num(xml.get('camy'), 0)],
+			[num(xml.get('x'), 0), num(xml.get('y'), 0)], flipX([num(xml.get('camx'), 0), num(xml.get('camy'), 0)], xml.get('flipX') == 'true'),
 			xml.get('icon') == null ? id : xml.get('icon'), num(xml.get('holdTime'), 4), xml.get('antialiasing') == 'false', color);
 	}
 
@@ -546,12 +675,17 @@ class ModImporter
 			firstAnimation: anims.length > 0 ? anims[0].anim : null};
 	}
 
+	// o Psych inverte o X da câmera no lado do jogador
+	static function flipX(point:Array<Float>, player:Bool):Array<Float>
+		return player ? [-point[0], point[1]] : point;
+
 	static function saveStage(root:String, id:String, zoom:Float, pixel:Bool, bf:Array<Float>, gf:Array<Float>,
-		dad:Array<Float>, objects:Array<Dynamic>)
+		dad:Array<Float>, objects:Array<Dynamic>, ?cameras:Array<Array<Float>>)
 	{
 		save('$root/stages', id, {
 			directory: '', defaultZoom: zoom, isPixelStage: pixel, boyfriend: bf, girlfriend: gf, opponent: dad,
-			hide_girlfriend: false, camera_boyfriend: [0, 0], camera_opponent: [0, 0], camera_girlfriend: [0, 0],
+			hide_girlfriend: false, camera_boyfriend: cameras == null ? [0.0, 0.0] : cameras[0], camera_opponent: cameras == null ? [0.0, 0.0] : cameras[1],
+			camera_girlfriend: cameras == null ? [0.0, 0.0] : cameras[2],
 			camera_speed: 1, objects: objects
 		});
 	}
@@ -602,7 +736,14 @@ class ModImporter
 		var bf:Array<Float> = place('bf', 'boyfriend', 989.5, 885, 770, 100, 300);
 
 		layers.sort(function(a, b) return a.z == b.z ? a.order - b.order : Reflect.compare(a.z, b.z));
-		saveStage(root, id, num(data.cameraZoom, 1), pixel, bf, gf, dad, [for (layer in layers) layer.object]);
+		function camera(key:String, x:Float, y:Float):Array<Float>
+		{
+			var info:Dynamic = Reflect.field(chars, key);
+			var point:Array<Float> = pair(info == null ? null : info.cameraOffsets, x, y);
+			return [point[0] - x, point[1] - y];
+		}
+		saveStage(root, id, num(data.cameraZoom, 1), pixel, bf, gf, dad, [for (layer in layers) layer.object],
+			[camera('bf', -100, -100), camera('dad', 150, -100), camera('gf', 0, 0)]);
 	}
 
 	static function codenameStage(root:String, id:String)
