@@ -8,6 +8,8 @@ class OptionsState extends MusicBeatState
 	var options:Array<String> = [
 		'Note Colors',
 		'Mania Colors',
+		'HUD Editor',
+		'Fan Guide',
 		'Controls',
 		'Adjust Delay and Combo',
 		'Graphics',
@@ -25,6 +27,10 @@ class OptionsState extends MusicBeatState
 		{
 			case 'Note Colors':
 				openSubState(new options.NotesColorSubState());
+			case 'Fan Guide':
+				openSubState(new options.GuideSubState());
+			case 'HUD Editor':
+				openSubState(new options.HudEditorSubState());
 			case 'Mania Colors':
 				openSubState(new options.ManiaColorsSubState());
 			case 'Controls':
@@ -120,6 +126,8 @@ class OptionsState extends MusicBeatState
 		{
 			item.targetY = num - curSelected;
 			item.alpha = 0.6;
+			// a opção selecionada fica no meio e a lista rola
+			item.y = (FlxG.height - item.height) / 2 + 92 * item.targetY;
 			if (item.targetY == 0)
 			{
 				item.alpha = 1;

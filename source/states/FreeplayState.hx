@@ -213,7 +213,7 @@ class FreeplayState extends MusicBeatState
 		bottomBG.alpha = 0.6;
 		add(bottomBG);
 
-		var leText:String = Language.getPhrase("freeplay_tip", "Press SPACE to listen to the Song / Press CTRL to open the Gameplay Changers Menu / Press RESET to Reset your Score and Accuracy.") + ' / TAB: Search';
+		var leText:String = Language.getPhrase("freeplay_tip", "Press SPACE to listen to the Song / Press CTRL to open the Gameplay Changers Menu / Press RESET to Reset your Score and Accuracy.") + ' / ' + Language.getPhrase('search_tip', 'TAB: Search');
 		bottomString = leText;
 		var size:Int = 16;
 		bottomText = new FlxText(bottomBG.x, bottomBG.y + 4, FlxG.width, leText, size);
@@ -579,7 +579,7 @@ class FreeplayState extends MusicBeatState
 		searchBox(256, 66, 768, 588, 0xFF7C5CFF); // borda
 		searchBox(260, 70, 760, 580, 0xFF17132B);
 		searchBox(260, 70, 760, 56, 0xFF2A2250);
-		searchLabel(280, 84, 500, 30, 0xFFFFFFFF, LEFT).text = 'SEARCH SONGS';
+		searchLabel(280, 84, 500, 30, 0xFFFFFFFF, LEFT).text = Language.getPhrase('search_title', 'SEARCH SONGS');
 		searchCount = searchLabel(700, 88, 300, 22, 0xFFB7A8FF, RIGHT);
 
 		searchBox(280, 142, 720, 52, 0xFFFFFFFF);
@@ -591,7 +591,7 @@ class FreeplayState extends MusicBeatState
 			searchRows.push(searchLabel(296, 218 + i * 46, 470, 24, 0xFFFFFFFF, LEFT));
 			searchMods.push(searchLabel(776, 221 + i * 46, 210, 18, 0xFFB7A8FF, RIGHT));
 		}
-		searchLabel(260, 616, 760, 18, 0xFF9D93C9, CENTER).text = 'UP / DOWN: choose     ENTER: go     ESC: close';
+		searchLabel(260, 616, 760, 18, 0xFF9D93C9, CENTER).text = Language.getPhrase('search_help', 'UP / DOWN: choose     ENTER: go     ESC: close');
 		FlxG.stage.addEventListener(openfl.events.KeyboardEvent.KEY_DOWN, onSearchKey);
 	}
 
@@ -645,8 +645,8 @@ class FreeplayState extends MusicBeatState
 
 	function drawResults()
 	{
-		searchText.text = query.length > 0 ? shorten(query, 38) + '_' : 'Type a song or mod name...';
-		searchCount.text = results.length == 1 ? '1 song' : '${results.length} songs';
+		searchText.text = query.length > 0 ? shorten(query, 38) + '_' : Language.getPhrase('search_placeholder', 'Type a song or mod name...');
+		searchCount.text = Language.getPhrase('search_count', 'Songs: {1}', [results.length]);
 
 		var start:Int = Std.int(Math.max(0, Math.min(resultIndex - 3, results.length - SEARCH_ROWS)));
 		for (row in 0...SEARCH_ROWS)
@@ -660,7 +660,7 @@ class FreeplayState extends MusicBeatState
 				name = shorten(song.songName, 30);
 				if(song.folder != null) mod = shorten(song.folder, 18);
 			}
-			else if(row == 0) name = 'Nothing found :(';
+			else if(row == 0) name = Language.getPhrase('search_none', 'Nothing found :(');
 
 			searchRows[row].text = name;
 			searchMods[row].text = mod;

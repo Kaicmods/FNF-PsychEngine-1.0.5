@@ -268,6 +268,19 @@ class PlayState extends MusicBeatState
 
 	private static var _lastLoadedModDirectory:String = '';
 	public static var nextReloadAll:Bool = false;
+	// só rodam os scripts gerais do mod atual
+	function allowedScripts(folder:String):Bool
+	{
+		#if MODS_ALLOWED
+		var base:String = Paths.mods();
+		if(!folder.startsWith(base)) return true;
+		var first:String = folder.substr(base.length).split('/')[0];
+		return first == 'scripts' || first == Mods.currentModDirectory;
+		#else
+		return true;
+		#end
+	}
+
 	override public function create()
 	{
 		//trace('Playback Rate: ' + playbackRate);
@@ -431,7 +444,7 @@ class PlayState extends MusicBeatState
 		
 		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
 		// "SCRIPTS FOLDER" SCRIPTS
-		for (folder in Mods.directoriesWithFile(Paths.getSharedPath(), 'scripts/'))
+		for (folder in Mods.directoriesWithFile(Paths.getSharedPath(), 'scripts/').filter(allowedScripts))
 			for (file in FileSystem.readDirectory(folder))
 			{
 				#if LUA_ALLOWED
@@ -553,6 +566,20 @@ class PlayState extends MusicBeatState
 		scoreTxt.borderSize = 1.25;
 		scoreTxt.visible = !ClientPrefs.data.hideHud;
 		uiGroup.add(scoreTxt);
+
+		// posições escolhidas no HUD Editor
+		var hud:Array<Float> = ClientPrefs.data.hudOffsets;
+		healthBar.x += hud[0];
+		healthBar.y += hud[1];
+		healthBar.updateBar();
+		iconP1.y += hud[1];
+		iconP2.y += hud[1];
+		scoreTxt.x += hud[2];
+		scoreTxt.y = healthBar.y - hud[1] + 40 + hud[3];
+		timeBar.x += hud[4];
+		timeBar.y += hud[5];
+		timeTxt.x += hud[4];
+		timeTxt.y += hud[5];
 
 		botplayTxt = new FlxText(400, healthBar.y - 90, FlxG.width - 800, Language.getPhrase("Botplay").toUpperCase(), 32);
 		botplayTxt.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
@@ -2201,7 +2228,7 @@ class PlayState extends MusicBeatState
 					if(Math.isNaN(intensity)) intensity = 0;
 
 					if(duration > 0 && intensity != 0) {
-						targetsArray[i].shake(intensity, duration);
+						if(ClientPrefs.data.screenShake) targetsArray[i].shake(intensity, duration);
 					}
 				}
 

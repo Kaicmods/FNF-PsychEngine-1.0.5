@@ -13,6 +13,8 @@ import states.TitleState;
 	public var opponentStrums:Bool = true;
 	public var showFPS:Bool = true;
 	public var flashing:Bool = true;
+	public var screenShake:Bool = true;
+	public var hudOffsets:Array<Float> = [0, 0, 0, 0, 0, 0];
 	public var autoPause:Bool = true;
 	public var antialiasing:Bool = true;
 	public var noteSkin:String = 'Default';

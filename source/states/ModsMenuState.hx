@@ -62,6 +62,9 @@ class ModsMenuState extends MusicBeatState
 		#if MODS_ALLOWED
 		backend.ModImporter.run('mods'); // lê _polymod_meta e mods Codename/V-Slice
 		#end
+		#if desktop
+		lime.app.Application.current.window.onDropFile.add(onDropMod);
+		#end
 		modsList = Mods.parseList();
 		Mods.loadTopMod();
 
@@ -308,8 +311,61 @@ class ModsMenuState extends MusicBeatState
 
 	var holdTime:Float = 0;
 
+	var exportText:FlxText;
+	static var dropMessage:String = null;
+
+	#if desktop
+	function onDropMod(path:String)
+	{
+		dropMessage = backend.ModInstaller.install(path);
+		saveTxt(); // também relê a pasta mods
+		MusicBeatState.resetState(); // recarrega a lista
+	}
+	#end
+
+	#if desktop
+	override function destroy()
+	{
+		lime.app.Application.current.window.onDropFile.remove(onDropMod);
+		super.destroy();
+	}
+	#end
+
+	function showMessage(text:String)
+	{
+		if(exportText == null)
+		{
+			exportText = new FlxText(0, 0, FlxG.width, '', 22);
+			exportText.setFormat(Paths.font('vcr.ttf'), 22, FlxColor.WHITE, CENTER);
+			exportText.setBorderStyle(OUTLINE, FlxColor.BLACK, 4);
+			exportText.scrollFactor.set();
+			add(exportText);
+		}
+		exportText.text = text + '\n\nENTER: close';
+		exportText.screenCenter(Y);
+		exportText.visible = true;
+	}
+
 	override function update(elapsed:Float)
 	{
+		if(dropMessage != null)
+		{
+			showMessage(dropMessage);
+			dropMessage = null;
+		}
+		if(exportText != null && exportText.visible)
+		{
+			if(controls.BACK || controls.ACCEPT) exportText.visible = false;
+			super.update(elapsed);
+			return;
+		}
+		if(FlxG.keys.justPressed.E && modsGroup != null && modsGroup.members[curSelectedMod] != null)
+		{
+			var report:String = backend.ModExporter.export(modsGroup.members[curSelectedMod].folder);
+			showMessage(report);
+			return;
+		}
+
 		if(controls.BACK && hoveringOnMods)
 		{
 			saveTxt();

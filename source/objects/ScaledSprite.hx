@@ -17,6 +17,7 @@ class ScaledSprite extends FlxSprite
 			{
 				loadGraphic(small);
 				lowFactor = backend.LowSprites.factor();
+				backend.LowSprites.reduced++;
 				updateHitbox();
 				return;
 			}
@@ -24,21 +25,23 @@ class ScaledSprite extends FlxSprite
 		loadGraphic(Paths.image(image));
 	}
 
-	// spritesheet animado com XML (Sparrow)
+	// spritesheets com XML; aceita várias separadas por vírgula
 	public function loadAtlas(image:String)
 	{
-		if(Std.isOfType(FlxG.state, states.PlayState) && backend.LowSprites.canUse(image))
+		if(Std.isOfType(FlxG.state, states.PlayState) && backend.LowSprites.factor() < 1)
 		{
-			var small = backend.LowSprites.load(image);
+			var small = backend.LowSprites.canUse(image) ? backend.LowSprites.load(image) : null;
 			if(small != null)
 			{
 				frames = small;
 				lowFactor = backend.LowSprites.factor();
+				backend.LowSprites.reduced++;
 				updateHitbox();
 				return;
 			}
+			backend.LowSprites.addSkipped(image);
 		}
-		frames = Paths.getAtlas(image);
+		frames = Paths.getMultiAtlas(image.split(','));
 	}
 
 	// qualquer imagem nova (loadGraphic, makeGraphic...) volta ao normal

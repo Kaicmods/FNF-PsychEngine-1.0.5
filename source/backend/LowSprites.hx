@@ -22,15 +22,34 @@ class LowSprites
 		}
 	}
 
+	// contagem mostrada no começo da música
+	public static var reduced:Int = 0;
+	public static var skipped:Array<String> = [];
+
+	public static function addSkipped(image:String)
+		if(skipped.indexOf(image) < 0) skipped.push(image);
+
 	static function path(key:String, extension:String):String
-		return Paths.getPath(Language.getFileTranslation('images/$key') + extension);
+	{
+		var result:String = Paths.getPath(Language.getFileTranslation('images/$key') + extension);
+		#if sys
+		// pastas de week vêm como "week2:assets/..."
+		var colon:Int = result.indexOf(':');
+		if(colon > 1 && !FileSystem.exists(result)) result = result.substr(colon + 1);
+		#end
+		return result;
+	}
 
 	public static function canUse(image:String):Bool
 	{
 		#if sys
-		if(factor() >= 1 || image == null || image.indexOf(',') >= 0) return false;
-		var key:String = StringTools.trim(image);
-		return FileSystem.exists(path(key, '.png')) && FileSystem.exists(path(key, '.xml'));
+		if(factor() >= 1 || image == null) return false;
+		for (part in image.split(','))
+		{
+			var key:String = StringTools.trim(part);
+			if(!FileSystem.exists(path(key, '.png')) || !FileSystem.exists(path(key, '.xml'))) return false;
+		}
+		return true;
 		#else
 		return false;
 		#end
@@ -84,6 +103,23 @@ class LowSprites
 
 	// devolve null se algo falhar, e o jogo usa a imagem original
 	public static function load(image:String):FlxAtlasFrames
+	{
+		var keys:Array<String> = image.split(',');
+		var first:FlxAtlasFrames = loadOne(keys[0]);
+		if(first == null || keys.length == 1) return first;
+
+		var all:FlxAtlasFrames = new FlxAtlasFrames(first.parent);
+		all.addAtlas(first, true);
+		for (i in 1...keys.length)
+		{
+			var extra:FlxAtlasFrames = loadOne(keys[i]);
+			if(extra == null) return null;
+			all.addAtlas(extra, true);
+		}
+		return all;
+	}
+
+	static function loadOne(image:String):FlxAtlasFrames
 	{
 		#if sys
 		try

@@ -55,7 +55,7 @@ class ManiaColorsSubState extends MusicBeatSubstate
 			strum.alpha = i == selected ? 1 : 0.5;
 			strum.y = i == selected ? 220 : 250;
 		}
-		info.text = '${count}K - Note ${selected + 1}\n\nLEFT/RIGHT: note   UP/DOWN: color\nQ/E: number of keys   RESET: default   BACK: save';
+		info.text = '${count}K - ${selected + 1}\n\n' + Language.getPhrase('mania_help', 'LEFT/RIGHT: note   UP/DOWN: color\nQ/E: number of keys   RESET: default   BACK: save');
 	}
 
 	function changeColor(step:Int)
