@@ -14,6 +14,8 @@ import states.TitleState;
 	public var showFPS:Bool = true;
 	public var flashing:Bool = true;
 	public var screenShake:Bool = true;
+	public var favorites:Array<String> = [];
+	public var recent:Array<String> = [];
 	public var hudOffsets:Array<Float> = [0, 0, 0, 0, 0, 0];
 	public var autoPause:Bool = true;
 	public var antialiasing:Bool = true;
@@ -69,7 +71,11 @@ import states.TitleState;
 		'practice' => false,
 		'botplay' => false,
 		'opponentplay' => false,
-		'mania' => 4
+		'mania' => 4,
+		'replay' => false,
+		'mirrornotes' => false,
+		'randomnotes' => false,
+		'recordmp4' => false
 	];
 
 	public var comboOffset:Array<Int> = [0, 0, 0, 0];

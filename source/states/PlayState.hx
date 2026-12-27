@@ -75,6 +75,25 @@ import crowplexus.hscript.Printer;
 class PlayState extends MusicBeatState
 {
 	public var opponentPlay:Bool = false;
+
+	// replay
+	public static var watchRequest:Bool = false; // ligado pelo F3 no freeplay
+	var replayFile:String;
+	var recorded:Array<Array<Float>> = [];
+	var watching:Array<Array<Float>> = null;
+	var replayIndex:Int = 0;
+	var replayTime:Float = Math.NEGATIVE_INFINITY;
+	var replayHeld:Array<Bool> = [];
+	var fromStart:Bool = true;
+
+	// treino (mantido entre reinícios da mesma música)
+	static var trainSong:String = '';
+	static var loopStart:Float = -1;
+	static var loopEnd:Float = -1;
+	static var trainRate:Float = 0;
+	static var missTimes:Array<Float> = [];
+	var trainText:FlxText;
+	var recording:Bool = false;
 	public static var STRUM_X = 42;
 	public static var STRUM_X_MIDDLESCROLL = -278;
 
@@ -281,6 +300,119 @@ class PlayState extends MusicBeatState
 		#end
 	}
 
+	function setupReplayAndTraining()
+	{
+		fromStart = startOnTime <= 0 && !chartingMode;
+		replayFile = backend.Replay.path(Song.loadedSongName, storyDifficulty, Mania.keys, opponentPlay);
+		var shuffled:Bool = ClientPrefs.getGameplaySetting('mirrornotes') == true || ClientPrefs.getGameplaySetting('randomnotes') == true;
+		if(watchRequest && !chartingMode && !shuffled)
+			watching = backend.Replay.load(replayFile);
+
+		if(trainSong != replayFile)
+		{
+			trainSong = replayFile;
+			loopStart = loopEnd = -1;
+			trainRate = 0;
+			missTimes = [];
+		}
+		var training:Bool = practiceMode && watching == null;
+		if(training && trainRate > 0) playbackRate = trainRate;
+		if(watching != null) practiceMode = true; // sem pontuação nem conquistas
+		recording = false;
+		if(watching != null && ClientPrefs.getGameplaySetting('recordmp4') == true)
+		{
+			var error:String = backend.VideoExport.start();
+			recording = error == null;
+			#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
+			if(error != null) addTextToDebug(error, FlxColor.RED);
+			#end
+		}
+
+		if(training || watching != null)
+		{
+			trainText = new FlxText(10, FlxG.height * 0.3, 400, '', 18);
+			trainText.setFormat(Paths.font('vcr.ttf'), 18, FlxColor.WHITE, LEFT, OUTLINE, FlxColor.BLACK);
+			trainText.scrollFactor.set();
+			trainText.cameras = [camOther];
+			add(trainText);
+			updateTrainText();
+		}
+	}
+
+	function timeString(ms:Float):String
+		return FlxStringUtil.formatTime(Math.max(0, ms / 1000), false);
+
+	function updateTrainText()
+	{
+		if(trainText == null) return;
+		if(watching != null)
+		{
+			// sem texto na tela enquanto grava
+			trainText.text = recording ? '' : 'REPLAY';
+			return;
+		}
+
+		// trecho de 10 segundos com mais erros
+		var counts:Map<Int, Int> = [];
+		var worst:Int = -1;
+		var most:Int = 0;
+		for (time in missTimes)
+		{
+			var part:Int = Std.int(time / 10000);
+			var total:Int = (counts.exists(part) ? counts.get(part) : 0) + 1;
+			counts.set(part, total);
+			if(total > most)
+			{
+				most = total;
+				worst = part;
+			}
+		}
+		trainText.text = Language.getPhrase('train_title', 'PRACTICE')
+			+ '\nF6: ' + Language.getPhrase('train_start', 'loop start') + '  ${loopStart < 0 ? '-' : timeString(loopStart)}'
+			+ '\nF7: ' + Language.getPhrase('train_end', 'loop end') + '  ${loopEnd < 0 ? '-' : timeString(loopEnd)}'
+			+ '\nF8: ' + Language.getPhrase('train_clear', 'clear loop')
+			+ '\nF9 / F10: ' + Language.getPhrase('train_speed', 'speed') + '  ${FlxMath.roundDecimal(playbackRate, 2)}x'
+			+ (worst < 0 ? '' : '\n' + Language.getPhrase('train_misses', 'Most misses') + ': ${timeString(worst * 10000)} ($most)');
+	}
+
+	// devolve true se a música for reiniciar
+	function updateTraining():Bool
+	{
+		if(trainText == null || watching != null || !startedCountdown || paused || endingSong) return false;
+
+		if(FlxG.keys.justPressed.F6) loopStart = Math.max(0, Conductor.songPosition);
+		if(FlxG.keys.justPressed.F7 && Conductor.songPosition > loopStart + 1000) loopEnd = Conductor.songPosition;
+		if(FlxG.keys.justPressed.F8) loopStart = loopEnd = -1;
+		if(FlxG.keys.justPressed.F9 || FlxG.keys.justPressed.F10)
+			playbackRate = trainRate = FlxMath.bound(playbackRate + (FlxG.keys.justPressed.F10 ? 0.1 : -0.1), 0.5, 2);
+		if(FlxG.keys.justPressed.F6 || FlxG.keys.justPressed.F7 || FlxG.keys.justPressed.F8
+			|| FlxG.keys.justPressed.F9 || FlxG.keys.justPressed.F10) updateTrainText();
+
+		if(loopStart >= 0 && loopEnd > loopStart && Conductor.songPosition >= loopEnd)
+		{
+			startOnTime = loopStart;
+			paused = true;
+			substates.PauseSubState.restartSong(true);
+			return true;
+		}
+		return false;
+	}
+
+	function playReplay()
+	{
+		if(watching == null || paused) return;
+		while(replayIndex < watching.length && watching[replayIndex][0] <= Conductor.songPosition)
+		{
+			var event:Array<Float> = watching[replayIndex++];
+			var key:Int = Std.int(event[1]);
+			replayTime = event[0];
+			replayHeld[key] = event[2] == 1;
+			if(event[2] == 1) keyPressed(key);
+			else keyReleased(key);
+			replayTime = Math.NEGATIVE_INFINITY;
+		}
+	}
+
 	override public function create()
 	{
 		//trace('Playback Rate: ' + playbackRate);
@@ -303,6 +435,8 @@ class PlayState extends MusicBeatState
 		playbackRate = ClientPrefs.getGameplaySetting('songspeed');
 
 		opponentPlay = ClientPrefs.getGameplaySetting('opponentplay');
+		backend.LowSprites.reduced = 0;
+		backend.LowSprites.skipped = [];
 		Mania.setKeys(ClientPrefs.getGameplaySetting('mania'));
 		keysArray = Mania.binds(Mania.keys);
 		strumsBlocked = [];
@@ -580,6 +714,17 @@ class PlayState extends MusicBeatState
 		timeBar.y += hud[5];
 		timeTxt.x += hud[4];
 		timeTxt.y += hud[5];
+
+		setupReplayAndTraining();
+		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
+		if(backend.LowSprites.factor() < 1) // confirma que a otimização está valendo
+		{
+			var skipped:Array<String> = backend.LowSprites.skipped;
+			addTextToDebug('Sprite Quality ${ClientPrefs.data.spriteQuality}: ${backend.LowSprites.reduced} reduced, ${skipped.length} full size', FlxColor.WHITE);
+			for (i in 0...Std.int(Math.min(skipped.length, 4)))
+				addTextToDebug('  full: ${skipped[i]}', FlxColor.YELLOW);
+		}
+		#end
 
 		botplayTxt = new FlxText(400, healthBar.y - 90, FlxG.width - 800, Language.getPhrase("Botplay").toUpperCase(), 32);
 		botplayTxt.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
@@ -1365,6 +1510,8 @@ class PlayState extends MusicBeatState
 		var daBpm:Float = Conductor.bpm;
 	
 		Mania.resetChart();
+		var laneOrder:Array<Int> = Mania.laneOrder(ClientPrefs.getGameplaySetting('mirrornotes') == true,
+			ClientPrefs.getGameplaySetting('randomnotes') == true);
 		for (section in sectionsData)
 		{
 			if (section.changeBPM != null && section.changeBPM && section.bpm != null && daBpm != section.bpm)
@@ -1391,6 +1538,7 @@ class PlayState extends MusicBeatState
 
 				var lane:Int = Mania.rechart(noteColumn, gottaHitNote, spawnTime, holdLength);
 				if(lane < 0) continue;
+				lane = laneOrder[lane];
 				noteColumn = Mania.dir(lane);
 
 
@@ -1747,6 +1895,8 @@ class PlayState extends MusicBeatState
 			botplayTxt.alpha = 1 - Math.sin((Math.PI * botplaySine) / 180);
 		}
 
+		if(updateTraining()) return;
+
 		if (controls.PAUSE && startedCountdown && canPause)
 		{
 			var ret:Dynamic = callOnScripts('onPause', null, true);
@@ -1845,6 +1995,7 @@ class PlayState extends MusicBeatState
 		{
 			if(!inCutscene)
 			{
+				playReplay();
 				if(!cpuControlled)
 					keysCheck();
 				else
@@ -1960,6 +2111,8 @@ class PlayState extends MusicBeatState
 
 	function openPauseMenu()
 	{
+		backend.VideoExport.stop(); // pausar cancela a gravação
+
 		FlxG.camera.followLerp = 0;
 		persistentUpdate = false;
 		persistentDraw = true;
@@ -2446,6 +2599,8 @@ class PlayState extends MusicBeatState
 	public var transitioning = false;
 	public function endSong()
 	{
+		if(watching != null) backend.VideoExport.stop(Song.loadedSongName, FlxG.sound.music.length / playbackRate);
+
 		//Should kill you if you tried to cheat
 		if(!startingSong)
 		{
@@ -2487,7 +2642,10 @@ class PlayState extends MusicBeatState
 			#if !switch
 			var percent:Float = ratingPercent;
 			if(Math.isNaN(percent)) percent = 0;
-			Highscore.saveScore(Song.loadedSongName, songScore, storyDifficulty, percent);
+			if(watching == null) Highscore.saveScore(Song.loadedSongName, songScore, storyDifficulty, percent);
+			if(watching == null && ClientPrefs.getGameplaySetting('mirrornotes') != true
+				&& ClientPrefs.getGameplaySetting('randomnotes') != true && fromStart && !cpuControlled && !practiceMode && !controls.controllerMode)
+				backend.Replay.save(replayFile, recorded);
 			#end
 			playbackRate = 1;
 
@@ -2758,13 +2916,17 @@ class PlayState extends MusicBeatState
 	private function keyPressed(key:Int)
 	{
 		if(cpuControlled || paused || inCutscene || key < 0 || key >= playerStrums.length || !generatedMusic || endingSong || boyfriend.stunned) return;
+		var fromReplay:Bool = replayTime != Math.NEGATIVE_INFINITY;
+		if(watching != null && !fromReplay) return;
 
 		var ret:Dynamic = callOnScripts('onKeyPressPre', [key]);
 		if(ret == LuaUtils.Function_Stop) return;
 
 		// more accurate hit time for the ratings?
 		var lastTime:Float = Conductor.songPosition;
-		if(Conductor.songPosition >= 0) Conductor.songPosition = FlxG.sound.music.time + Conductor.offset;
+		if(fromReplay) Conductor.songPosition = replayTime;
+		else if(Conductor.songPosition >= 0) Conductor.songPosition = FlxG.sound.music.time + Conductor.offset;
+		if(!fromReplay) recorded.push([Conductor.songPosition, key, 1]);
 
 		// obtain notes that the player can hit
 		var plrInputNotes:Array<Note> = notes.members.filter(function(n:Note):Bool {
@@ -2836,6 +2998,8 @@ class PlayState extends MusicBeatState
 	private function keyReleased(key:Int)
 	{
 		if(cpuControlled || !startedCountdown || paused || key < 0 || key >= playerStrums.length) return;
+		if(watching != null && replayTime == Math.NEGATIVE_INFINITY) return;
+		if(watching == null) recorded.push([Conductor.songPosition, key, 0]);
 
 		var ret:Dynamic = callOnScripts('onKeyReleasePre', [key]);
 		if(ret == LuaUtils.Function_Stop) return;
@@ -2873,7 +3037,7 @@ class PlayState extends MusicBeatState
 		var releaseArray:Array<Bool> = [];
 		for (key in keysArray)
 		{
-			holdArray.push(controls.pressed(key));
+			holdArray.push(watching != null ? replayHeld[holdArray.length] == true : controls.pressed(key));
 			pressArray.push(controls.justPressed(key));
 			releaseArray.push(controls.justReleased(key));
 		}
@@ -2943,6 +3107,12 @@ class PlayState extends MusicBeatState
 
 	function noteMissCommon(direction:Int, note:Note = null)
 	{
+		if(practiceMode && watching == null)
+		{
+			missTimes.push(Conductor.songPosition);
+			updateTrainText();
+		}
+
 		// score and data
 		var subtract:Float = pressMissDamage;
 		if(note != null) subtract = note.missHealth;
@@ -3196,6 +3366,7 @@ class PlayState extends MusicBeatState
 	}
 
 	override function destroy() {
+		backend.VideoExport.stop();
 		Mania.keys = 4; // editores e menus voltam ao 4K
 		if (psychlua.CustomSubstate.instance != null)
 		{

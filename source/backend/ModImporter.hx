@@ -10,6 +10,8 @@ import haxe.Json;
 // Só cria arquivos que ainda não existem; nada do mod original é alterado.
 class ModImporter
 {
+	static var done:Map<String, Bool> = []; // cada mod é verificado uma vez por sessão
+
 	public static function run(modsPath:String)
 	{
 		#if sys
@@ -17,7 +19,8 @@ class ModImporter
 		for (mod in FileSystem.readDirectory(modsPath))
 		{
 			var root:String = '$modsPath/$mod';
-			if(!FileSystem.isDirectory(root)) continue;
+			if(!FileSystem.isDirectory(root) || done.exists(mod)) continue;
+			done.set(mod, true);
 
 			// personagens e stages primeiro
 			for (file in files('$root/data/characters'))
@@ -206,7 +209,11 @@ class ModImporter
 					case 'FocusCamera':
 						var who:Dynamic = Std.isOfType(v, Int) ? v : Reflect.field(v, 'char');
 						var index:Null<Int> = Std.parseInt(Std.string(who));
-						if(index != null && index >= 0 && index <= 2)
+						var x:Float = Std.isOfType(v, Int) ? 0 : num(v.x, 0);
+						var y:Float = Std.isOfType(v, Int) ? 0 : num(v.y, 0);
+						if(index == -1) // ponto fixo do stage
+							addEvent(root, events, e.t, 'Camera Follow Pos', Std.string(x), Std.string(y));
+						else if(index != null && index >= 0 && index <= 2)
 							addEvent(root, events, e.t, 'Focus Camera', ['boyfriend', 'dad', 'gf'][index], '');
 					case 'ZoomCamera':
 						var mode:String = v.mode == null ? 'stage' : v.mode;
@@ -223,7 +230,10 @@ class ModImporter
 					case 'ScrollSpeed':
 						addEvent(root, events, e.t, 'Change Scroll Speed', Std.string(num(v.scroll, 1)), Std.string(num(v.duration, 4) * step));
 					default: // eventos do próprio mod: mantém o nome para scripts Lua
-						addEvent(root, events, e.t, e.e, v == null ? '' : Json.stringify(v), '');
+						if(v != null && Reflect.hasField(v, 'v1')) // mods que vieram do Psych
+							addEvent(root, events, e.t, e.e, Std.string(v.v1), v.v2 == null ? '' : Std.string(v.v2));
+						else
+							addEvent(root, events, e.t, e.e, v == null ? '' : Json.stringify(v), '');
 				}
 			}
 
@@ -248,6 +258,9 @@ class ModImporter
 				stage: FileSystem.exists('$root/data/stages/${play.stage}.json') ? play.stage : stageName(play.stage), speed: speed == null ? 1.5 : speed
 			});
 		}
+
+		if(chars.girlfriend == null || chars.girlfriend == '')
+			script(root, 'data/$song', 'importado-sem-gf', "function onCreatePost()\n  setProperty('gf.visible', false)\nend\n");
 
 		var audio:String = '$root/songs/$id';
 		var target:String = '$root/songs/$song';
@@ -377,7 +390,7 @@ class ModImporter
 
 		if(name == 'Focus Camera')
 			script(root, 'custom_events', name, "function onEvent(name, value1, value2)\n"
-				+ "  if name == 'Focus Camera' then cameraSetTarget(value1) end\nend\n");
+				+ "  if name == 'Focus Camera' then triggerEvent('Camera Follow Pos', '', '') cameraSetTarget(value1) end\nend\n");
 		else if(name == 'Zoom Camera')
 			script(root, 'custom_events', name, "local base = nil\n"
 				+ "function onEvent(name, value1, value2)\n"
@@ -621,7 +634,7 @@ class ModImporter
 		{
 			// diferença entre os pontos padrão do V-Slice e os do Psych
 			var base:Array<Float> = id.indexOf('gf') == 0 ? [351.5, 657] : (data.flipX == true ? [219.5, 785] : [235, 785]);
-			position = [position[0] + base[0] - size[0] * scale / 2, position[1] + base[1] - size[1] * scale];
+			position = [position[0] + base[0] - size[0] / 2, position[1] + base[1] - size[1] * (scale + 1) / 2];
 		}
 		image(root, 'icons/icon-' + (data.healthIcon != null && data.healthIcon.id != null ? data.healthIcon.id : id), null);
 
@@ -719,6 +732,7 @@ class ModImporter
 			var object:Dynamic = prop(p.name, asset, position[0], position[1], pair(p.scale, 1, 1), pair(p.scroll, 1, 1),
 				num(p.alpha, 1), p.flipX == true, anims);
 			if(p.isPixel == true) object.antialiasing = false;
+			object.angle = num(p.angle, 0);
 			layers.push({z: num(p.zIndex, 0), order: layers.length, object: object});
 		}
 

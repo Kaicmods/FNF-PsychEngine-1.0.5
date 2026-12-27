@@ -21,7 +21,7 @@ class GuideSubState extends MusicBeatSubstate
 		[Language.getPhrase('guide_title_2', 'PRACTICE'),
 			Language.getPhrase('guide_body_2', 'Turn on CTRL > Practice Mode.\n\nF6: loop start\nF7: loop end\nF8: clear loop\nF9 / F10: slower / faster\n\nThe screen shows the 10 seconds where you missed the most.')],
 		[Language.getPhrase('guide_title_3', 'REPLAYS'),
-			Language.getPhrase('guide_body_3', 'Finish a song on the keyboard, from the beginning, without Practice or Botplay: the replay is saved.\n\nTo watch: CTRL > Watch Replay.\nTurn it off to play again.')],
+			Language.getPhrase('guide_body_3', 'Just finish a song on the keyboard, from the beginning, without Practice, Botplay, Mirror or Random: the replay is saved by itself.\n\nTo watch: select the same song in freeplay and press F3.')],
 		[Language.getPhrase('guide_title_4', 'MODS'),
 			Language.getPhrase('guide_body_4', 'Mods menu: drag a folder or .zip onto the window to install. Press E to export the mod as ZIP (exports folder).\n\nV-Slice and Codename mods: put them in mods and open the mods menu or freeplay. .hxc / .hx scripts are not converted.\n\nThe scripts folder of other global mods does not run during songs.')],
 		[Language.getPhrase('guide_title_5', 'PERFORMANCE'),

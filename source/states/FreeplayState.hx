@@ -114,6 +114,7 @@ class FreeplayState extends MusicBeatState
 		
 		persistentUpdate = true;
 		PlayState.isStoryMode = false;
+		PlayState.watchRequest = false;
 		#if MODS_ALLOWED
 		backend.ModImporter.run('mods'); // converte mods V-Slice e Codename
 		#end
@@ -159,6 +160,8 @@ class FreeplayState extends MusicBeatState
 				addSong(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2]));
 			}
 		}
+		songs = backend.FreeplayLibrary.apply(songs); // filtro e ordem escolhidos
+		if(curSelected >= songs.length) curSelected = 0;
 		Mods.loadTopMod();
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
@@ -220,6 +223,11 @@ class FreeplayState extends MusicBeatState
 		bottomText.setFormat(Paths.font("vcr.ttf"), size, FlxColor.WHITE, CENTER);
 		bottomText.scrollFactor.set();
 		createScrollBar();
+
+		infoText = new FlxText(10, FlxG.height - 114, 700, '', 18);
+		infoText.setFormat(Paths.font('vcr.ttf'), 18, FlxColor.WHITE, LEFT, OUTLINE, FlxColor.BLACK);
+		infoText.scrollFactor.set();
+		add(infoText);
 		add(bottomText);
 		
 		player = new MusicPlayer(this);
@@ -271,6 +279,7 @@ class FreeplayState extends MusicBeatState
 			super.update(elapsed);
 			return;
 		}
+		if(updateLibrary(elapsed)) return;
 		updateScrollBar();
 
 		if(FlxG.keys.justPressed.TAB && !player.playingMusic)
@@ -462,7 +471,7 @@ class FreeplayState extends MusicBeatState
 				player.pauseOrResume(!player.playing);
 			}
 		}
-		else if (controls.ACCEPT && !player.playingMusic)
+		else if ((controls.ACCEPT || (FlxG.keys.justPressed.F3 && hasReplay())) && !player.playingMusic)
 		{
 			persistentUpdate = false;
 			var songLowercase:String = Paths.formatToSongPath(songs[curSelected].songName);
@@ -501,6 +510,8 @@ class FreeplayState extends MusicBeatState
 				trace('CHANGED MOD DIRECTORY, RELOADING STUFF');
 				Paths.freeGraphicsFromMemory();
 			}
+			PlayState.watchRequest = FlxG.keys.justPressed.F3;
+			backend.FreeplayLibrary.played(songs[curSelected]);
 			playStartAnimation(function()
 			{
 				LoadingState.prepareToSong();
@@ -823,6 +834,80 @@ class FreeplayState extends MusicBeatState
 		Mods.currentModDirectory = lastDirectory;
 	}
 
+	var infoText:FlxText;
+
+	// existe replay desta música, dificuldade e modo?
+	function hasReplay():Bool
+	{
+		#if sys
+		var previous:String = Mods.currentModDirectory;
+		Mods.currentModDirectory = songs[curSelected].folder;
+		var file:String = backend.Replay.path(Paths.formatToSongPath(songs[curSelected].songName), curDifficulty,
+			Std.int(ClientPrefs.getGameplaySetting('mania')), ClientPrefs.getGameplaySetting('opponentplay') == true);
+		Mods.currentModDirectory = previous;
+		return sys.FileSystem.exists(file);
+		#else
+		return false;
+		#end
+	}
+	var infoKey:String = '';
+	var infoWait:Float = 0;
+
+	// F: favorita, F1: filtro, F2: ordem; devolve true se a lista for recarregar
+	function updateLibrary(elapsed:Float):Bool
+	{
+		if(infoText == null || player.playingMusic || songs.length == 0) return false;
+		var song:SongMetadata = songs[curSelected];
+
+		if(FlxG.keys.justPressed.F)
+		{
+			backend.FreeplayLibrary.toggleFavorite(song);
+			FlxG.sound.play(Paths.sound('confirmMenu'), 0.5);
+			infoKey = '';
+		}
+		if(FlxG.keys.justPressed.F1 || FlxG.keys.justPressed.F2)
+		{
+			if(FlxG.keys.justPressed.F1) backend.FreeplayLibrary.nextFilter();
+			else backend.FreeplayLibrary.sort = (backend.FreeplayLibrary.sort + 1) % 3;
+			curSelected = 0;
+			persistentUpdate = false;
+			MusicBeatState.resetState();
+			return true;
+		}
+
+		var key:String = '$curSelected|$curDifficulty';
+		if(key != infoKey)
+		{
+			infoKey = key;
+			infoWait = 0.3; // só lê o chart quando a seleção para
+			showInfo(song, '');
+		}
+		else if(infoWait > 0)
+		{
+			infoWait -= elapsed;
+			if(infoWait <= 0) showInfo(song, backend.FreeplayLibrary.info(song, curDifficulty));
+		}
+		return false;
+	}
+
+	function showInfo(song:SongMetadata, details:String)
+	{
+		var filterName:String = backend.FreeplayLibrary.filter;
+		if(filterName == 'ALL') filterName = Language.getPhrase('lib_all', 'ALL');
+		else if(filterName == 'FAVORITES') filterName = Language.getPhrase('lib_favorites', 'FAVORITES');
+		else if(filterName == 'RECENT') filterName = Language.getPhrase('lib_recent', 'RECENT');
+		var sortName:String = [Language.getPhrase('lib_default', 'DEFAULT'), Language.getPhrase('lib_name', 'NAME'),
+			Language.getPhrase('lib_score', 'SCORE')][backend.FreeplayLibrary.sort];
+
+		infoText.text = details + (backend.FreeplayLibrary.isFavorite(song) ? '   * ' + Language.getPhrase('lib_favorite', 'FAVORITE') : '')
+			+ '\n' + (hasReplay() ? Language.getPhrase('replay_watch', 'F3: WATCH REPLAY') : Language.getPhrase('replay_none', 'No replay yet: finish the song once'))
+			+ '\nF: ' + Language.getPhrase('lib_favorite', 'FAVORITE') + '   F1: ' + filterName + '   F2: ' + sortName;
+	}
+
+	var selectedTime:Float = 0;
+	var animatedSong:Int = -1;
+	var cleanedAt:Int = -1;
+
 	public function updateTexts(elapsed:Float = 0.0)
 	{
 		lerpSelected = FlxMath.lerp(curSelected, lerpSelected, Math.exp(-elapsed * 9.6));
@@ -831,7 +916,14 @@ class FreeplayState extends MusicBeatState
 			songItems[i].visible = songItems[i].active = false;
 			iconArray[i].visible = iconArray[i].active = false;
 		}
-		_lastVisibles = [];
+		_lastVisibles.resize(0); // reaproveita a lista, sem criar outra a cada quadro
+
+		if(animatedSong != curSelected)
+		{
+			animatedSong = curSelected;
+			selectedTime = 0;
+		}
+		selectedTime += elapsed;
 
 		var min:Int = Math.round(Math.max(0, Math.min(songs.length, lerpSelected - _drawDistance)));
 		var max:Int = Math.round(Math.max(0, Math.min(songs.length, lerpSelected + _drawDistance)));
@@ -846,10 +938,22 @@ class FreeplayState extends MusicBeatState
 			var icon:HealthIcon = iconArray[i];
 			icon.visible = icon.active = true;
 			item.alpha = icon.alpha = (i == curSelected) ? 1 : 0.6;
+
+			// a música escolhida desliza para a direita e o ícone pulsa
+			var pulse:Float = 1;
+			if(i == curSelected)
+			{
+				var slide:Float = Math.min(1, selectedTime * 5);
+				item.x += 45 * slide * (2 - slide);
+				pulse = 1.12 + 0.1 * Math.abs(Math.sin(selectedTime * 5));
+			}
+			icon.scale.set(pulse, pulse);
 			_lastVisibles.push(i);
 		}
 
 		// libera textos e ícones que ficaram longe (menos objetos na memória)
+		if(cleanedAt == curSelected) return; // só limpa quando a seleção muda
+		cleanedAt = curSelected;
 		for (i in grpSongs.members.copy())
 		{
 			var index:Int = i.targetY;

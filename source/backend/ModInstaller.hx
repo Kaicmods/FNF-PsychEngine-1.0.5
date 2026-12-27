@@ -24,17 +24,17 @@ class ModInstaller
 			var file:String = path.substr(path.lastIndexOf('/') + 1);
 			if(FileSystem.isDirectory(path))
 			{
-				if(FileSystem.exists('mods/$file')) return 'Already installed: $file';
+				if(FileSystem.exists('mods/$file')) return Language.getPhrase('mod_exists', 'Already installed: {1}', [file]);
 				copy(path, 'mods/$file');
-				return 'Installed: $file';
+				return Language.getPhrase('mod_installed', 'Installed: {1}', [file]);
 			}
 			if(!StringTools.endsWith(file.toLowerCase(), '.zip'))
-				return 'Only folders and .zip files (extract .rar / .7z first)';
+				return Language.getPhrase('mod_zip_only', 'Only folders and .zip files (extract .rar / .7z first)');
 			return unzip(path, file.substr(0, file.length - 4));
 		}
 		catch(e:Dynamic)
 		{
-			return 'Could not install: $e';
+			return Language.getPhrase('mod_fail', 'Could not install: {1}', [Std.string(e)]);
 		}
 		#else
 		return 'Not available here';
@@ -71,7 +71,7 @@ class ModInstaller
 			name = top;
 			skip = top.length + 1;
 		}
-		if(FileSystem.exists('mods/$name')) return 'Already installed: $name';
+		if(FileSystem.exists('mods/$name')) return Language.getPhrase('mod_exists', 'Already installed: {1}', [name]);
 
 		for (entry in entries)
 		{
@@ -84,7 +84,7 @@ class ModInstaller
 			if(!FileSystem.exists(folder)) FileSystem.createDirectory(folder);
 			if(!StringTools.endsWith(file, '/')) File.saveBytes(target, Reader.unzip(entry));
 		}
-		return 'Installed: $name';
+		return Language.getPhrase('mod_installed', 'Installed: {1}', [name]);
 	}
 	#end
 }

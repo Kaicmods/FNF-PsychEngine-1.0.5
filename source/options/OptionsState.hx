@@ -10,6 +10,7 @@ class OptionsState extends MusicBeatState
 		'Mania Colors',
 		'HUD Editor',
 		'Fan Guide',
+		'Backup',
 		'Controls',
 		'Adjust Delay and Combo',
 		'Graphics',
@@ -27,6 +28,8 @@ class OptionsState extends MusicBeatState
 		{
 			case 'Note Colors':
 				openSubState(new options.NotesColorSubState());
+			case 'Backup':
+				openSubState(new options.BackupSubState());
 			case 'Fan Guide':
 				openSubState(new options.GuideSubState());
 			case 'HUD Editor':

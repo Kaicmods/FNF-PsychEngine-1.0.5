@@ -1,0 +1,131 @@
+package backend;
+
+#if sys
+import sys.FileSystem;
+import sys.io.File;
+#end
+import states.FreeplayState.SongMetadata;
+
+// Favoritas, recentes, filtro, ordem e informações das músicas
+class FreeplayLibrary
+{
+	public static var filter:String = 'ALL'; // ALL, FAVORITES, RECENT ou nome de um mod
+	public static var sort:Int = 0; // 0 padrão, 1 nome, 2 pontuação
+	static var mods:Array<String> = [];
+	static var infoCache:Map<String, String> = [];
+
+	public static function id(song:SongMetadata):String
+		return song.folder + '|' + song.songName;
+
+	public static function isFavorite(song:SongMetadata):Bool
+		return ClientPrefs.data.favorites.indexOf(id(song)) >= 0;
+
+	public static function toggleFavorite(song:SongMetadata)
+	{
+		if(!ClientPrefs.data.favorites.remove(id(song))) ClientPrefs.data.favorites.push(id(song));
+		ClientPrefs.saveSettings();
+	}
+
+	public static function played(song:SongMetadata)
+	{
+		var list:Array<String> = ClientPrefs.data.recent;
+		list.remove(id(song));
+		list.unshift(id(song));
+		if(list.length > 20) list.resize(20);
+		ClientPrefs.saveSettings();
+	}
+
+	public static function apply(songs:Array<SongMetadata>):Array<SongMetadata>
+	{
+		mods = [];
+		for (song in songs)
+			if(song.folder != '' && mods.indexOf(song.folder) < 0) mods.push(song.folder);
+
+		var result:Array<SongMetadata> = switch(filter)
+		{
+			case 'ALL': songs.copy();
+			case 'FAVORITES': [for (song in songs) if(isFavorite(song)) song];
+			case 'RECENT':
+				var found:Array<SongMetadata> = [];
+				for (key in ClientPrefs.data.recent)
+					for (song in songs)
+						if(id(song) == key)
+						{
+							found.push(song);
+							break;
+						}
+				found;
+			default: [for (song in songs) if(song.folder == filter) song];
+		}
+		if(result.length == 0) // nada para mostrar: volta a mostrar tudo
+		{
+			filter = 'ALL';
+			result = songs.copy();
+		}
+
+		if(filter != 'RECENT')
+		{
+			if(sort == 1)
+				result.sort(function(a, b) return Reflect.compare(a.songName.toLowerCase(), b.songName.toLowerCase()));
+			else if(sort == 2)
+			{
+				Difficulty.resetList();
+				var scores:Map<String, Int> = [];
+				for (song in result)
+				{
+					var best:Int = 0;
+					for (diff in 0...3) best = Std.int(Math.max(best, Highscore.getScore(song.songName, diff)));
+					scores.set(id(song), best);
+				}
+				result.sort(function(a, b) return scores.get(id(b)) - scores.get(id(a)));
+			}
+		}
+		return result;
+	}
+
+	public static function nextFilter()
+	{
+		var options:Array<String> = ['ALL', 'FAVORITES', 'RECENT'].concat(mods);
+		filter = options[(options.indexOf(filter) + 1) % options.length];
+		// pula filtros vazios
+		if(filter == 'FAVORITES' && ClientPrefs.data.favorites.length == 0) filter = 'RECENT';
+		if(filter == 'RECENT' && ClientPrefs.data.recent.length == 0) filter = mods.length > 0 ? mods[0] : 'ALL';
+	}
+
+	// duração aproximada (última nota do chart) e BPM
+	public static function info(song:SongMetadata, difficulty:Int):String
+	{
+		var key:String = id(song) + '|' + difficulty;
+		if(infoCache.exists(key)) return infoCache.get(key);
+
+		var result:String = '';
+		#if sys
+		var previous:String = Mods.currentModDirectory;
+		Mods.currentModDirectory = song.folder;
+		try
+		{
+			var name:String = Paths.formatToSongPath(song.songName);
+			var path:String = Paths.json('$name/${Highscore.formatSong(name, difficulty)}');
+			if(FileSystem.exists(path))
+			{
+				var chart:Dynamic = haxe.Json.parse(File.getContent(path));
+				if(chart.song != null && !Std.isOfType(chart.song, String)) chart = chart.song;
+
+				var last:Float = 0;
+				for (section in (chart.notes : Array<Dynamic>))
+					for (note in (section.sectionNotes : Array<Dynamic>))
+						if(note[0] > last) last = note[0];
+				var seconds:Int = Std.int(last / 1000);
+				result = '~${Std.int(seconds / 60)}:${StringTools.lpad(Std.string(seconds % 60), '0', 2)}   ${chart.bpm} BPM';
+			}
+		}
+		catch(e:Dynamic)
+		{
+			trace('FreeplayLibrary: $e');
+		}
+		Mods.currentModDirectory = previous;
+		#end
+		infoCache.set(key, result);
+		return result;
+	}
+}

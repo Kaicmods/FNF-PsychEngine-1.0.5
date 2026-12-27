@@ -341,7 +341,7 @@ class ModsMenuState extends MusicBeatState
 			exportText.scrollFactor.set();
 			add(exportText);
 		}
-		exportText.text = text + '\n\nENTER: close';
+		exportText.text = text + '\n\nENTER: ' + Language.getPhrase('msg_close', 'close');
 		exportText.screenCenter(Y);
 		exportText.visible = true;
 	}

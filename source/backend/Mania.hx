@@ -1,5 +1,7 @@
 package backend;
 
+import flixel.FlxG;
+
 // 1K a 9K: "noteData" continua sendo a direção (0..3, usada em sprites/cores/animações)
 // e "lane" é a pista/tecla (0..keys-1).
 class Mania
@@ -58,6 +60,14 @@ class Mania
 			laneShaders.set(id, shared);
 		}
 		target.useShared(shared);
+	}
+
+	// Mirror / Random: troca as pistas da música inteira
+	public static function laneOrder(mirror:Bool, random:Bool):Array<Int>
+	{
+		var order:Array<Int> = [for (i in 0...keys) mirror ? keys - 1 - i : i];
+		if(random) FlxG.random.shuffle(order);
+		return order;
 	}
 
 	// estado do rechart

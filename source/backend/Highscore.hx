@@ -82,7 +82,9 @@ class Highscore
 	{
 		var mania:Int = Std.int(ClientPrefs.getGameplaySetting('mania'));
 		var side:String = ClientPrefs.getGameplaySetting('opponentplay') == true ? '-opp' : '';
-		return formatSong(song, diff) + (mania == 4 ? '' : '-${mania}k') + side;
+		return formatSong(song, diff) + (mania == 4 ? '' : '-${mania}k') + side
+			+ (ClientPrefs.getGameplaySetting('mirrornotes') == true ? '-mir' : '')
+			+ (ClientPrefs.getGameplaySetting('randomnotes') == true ? '-rnd' : '');
 	}
 
 	public static function formatSong(song:String, diff:Int):String

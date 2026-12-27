@@ -76,6 +76,24 @@ class MainMenuState extends MusicBeatState
 		magenta.color = 0xFFfd719b;
 		add(magenta);
 
+		// quadriculado em movimento sobre o fundo
+		var grid = new flixel.addons.display.FlxBackdrop(flixel.addons.display.FlxGridOverlay.createGrid(80, 80, 160, 160, true, 0x26FFFFFF, 0x0));
+		grid.velocity.set(30, 30);
+		grid.scrollFactor.set();
+		add(grid);
+
+		// faixas escuras em cima e embaixo, com um filete amarelo
+		for (y in [0, FlxG.height - 52])
+		{
+			var bar:FlxSprite = new FlxSprite(0, y).makeGraphic(FlxG.width, 52, 0xFF000000);
+			bar.alpha = 0.55;
+			bar.scrollFactor.set();
+			add(bar);
+			var line:FlxSprite = new FlxSprite(0, y == 0 ? 52 : y - 4).makeGraphic(FlxG.width, 4, 0xFFFFD500);
+			line.scrollFactor.set();
+			add(line);
+		}
+
 		menuItems = new FlxTypedGroup<FlxSprite>();
 		add(menuItems);
 
@@ -102,7 +120,19 @@ class MainMenuState extends MusicBeatState
 		fnfVer.scrollFactor.set();
 		fnfVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		add(fnfVer);
+		var credit:FlxText = new FlxText(0, FlxG.height - 34, FlxG.width - 14, "Kaic Mods 3", 18);
+		credit.scrollFactor.set();
+		credit.setFormat(Paths.font("vcr.ttf"), 18, 0xFFFFD500, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(credit);
 		changeItem();
+
+		// entrada: as opções deslizam de lados alternados
+		for (num => item in menuItems.members)
+		{
+			var home:Float = item.x;
+			item.x += num % 2 == 0 ? -900 : 900;
+			flixel.tweens.FlxTween.tween(item, {x: home}, 0.6, {ease: flixel.tweens.FlxEase.backOut, startDelay: num * 0.07});
+		}
 
 		#if ACHIEVEMENTS_ALLOWED
 		// Unlocks "Freaky on a Friday Night" achievement if it's a Friday and between 18:00 PM and 23:59 PM
@@ -146,6 +176,14 @@ class MainMenuState extends MusicBeatState
 	var timeNotMoving:Float = 0;
 	override function update(elapsed:Float)
 	{
+		// a opção selecionada cresce um pouco
+		for (item in menuItems.members)
+		{
+			var target:Float = item.animation.curAnim != null && item.animation.curAnim.name == 'selected' ? 1.12 : 0.92;
+			var size:Float = FlxMath.lerp(target, item.scale.x, Math.exp(-elapsed * 12));
+			item.scale.set(size, size);
+		}
+
 		if (FlxG.sound.music.volume < 0.8)
 			FlxG.sound.music.volume = Math.min(FlxG.sound.music.volume + 0.5 * elapsed, 0.8);
 
