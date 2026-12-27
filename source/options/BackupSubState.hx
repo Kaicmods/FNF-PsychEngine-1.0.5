@@ -1,5 +1,7 @@
 package options;
 
+import backend.Highscore;
+
 #if sys
 import sys.FileSystem;
 import sys.io.File;
