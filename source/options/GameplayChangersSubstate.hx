@@ -26,6 +26,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		mania.changeValue = 1;
 		mania.displayFormat = '%vK';
 		optionsArray.push(mania);
+		optionsArray.push(new GameplayOption('Play as Opponent', 'opponentplay', BOOL, false));
 
 		var goption:GameplayOption = new GameplayOption('Scroll Type', 'scrolltype', STRING, 'multiplicative', ["multiplicative", "constant"]);
 		optionsArray.push(goption);

@@ -19,6 +19,22 @@ class ModImporter
 			var root:String = '$modsPath/$mod';
 			if(!FileSystem.isDirectory(root)) continue;
 
+			// personagens e stages primeiro
+			for (file in files('$root/data/characters'))
+				attempt(file, function()
+				{
+					if(StringTools.endsWith(file, '.json')) vsliceCharacter(root, baseName(file));
+					else if(StringTools.endsWith(file, '.xml')) codenameCharacter(root, baseName(file));
+				});
+			for (file in files('$root/data/stages'))
+				attempt(file, function()
+				{
+					if(StringTools.endsWith(file, '.json')) vsliceStage(root, baseName(file));
+					else if(StringTools.endsWith(file, '.xml')) codenameStage(root, baseName(file));
+				});
+
+			attempt(mod, function() pack(root, mod));
+
 			var songs:Array<Array<Dynamic>> = [];
 			var diffs:Array<String> = [];
 
@@ -75,6 +91,80 @@ class ModImporter
 			if(diffs.indexOf(diff) < 0) diffs.push(diff);
 	}
 
+	// _polymod_meta.json (V-Slice) ou modpack.ini (Codename) -> pack.json
+	static function pack(root:String, mod:String)
+	{
+		var name:String = mod;
+		var description:String = '';
+		var found:Bool = false;
+		if(FileSystem.exists('$root/_polymod_meta.json'))
+		{
+			var meta:Dynamic = read('$root/_polymod_meta.json');
+			name = or(meta.title, mod);
+			description = or(meta.description, '');
+			found = true;
+		}
+		else if(FileSystem.exists('$root/data/config/modpack.ini'))
+		{
+			for (line in File.getContent('$root/data/config/modpack.ini').split('\n'))
+			{
+				var at:Int = line.indexOf('=');
+				if(at < 0) continue;
+				var key:String = StringTools.trim(line.substr(0, at)).toLowerCase();
+				var value:String = StringTools.replace(StringTools.trim(line.substr(at + 1)), '"', '');
+				if(key == 'name') name = value;
+				if(key == 'description') description = value;
+			}
+			found = true;
+		}
+		if(!found) return;
+
+		if(!FileSystem.exists('$root/pack.json'))
+			File.saveContent('$root/pack.json', Json.stringify({name: name, description: description,
+				restart: false, runsGlobally: false, color: [146, 113, 253]}));
+		icon('$root/_polymod_icon.png', '$root/pack.png');
+	}
+
+	static function icon(from:String, to:String)
+	{
+		if(!FileSystem.exists(from) || FileSystem.exists(to)) return;
+		#if openfl
+		var source = openfl.display.BitmapData.fromFile(from);
+		var small = new openfl.display.BitmapData(150, 150, true, 0);
+		var matrix = new openfl.geom.Matrix();
+		matrix.scale(150 / source.width, 150 / source.height);
+		small.draw(source, matrix, null, null, null, true);
+		File.saveBytes(to, small.encode(small.rect, new openfl.display.PNGEncoderOptions()));
+		#else
+		File.copy(from, to);
+		#end
+	}
+
+	static function or(value:Dynamic, fallback:Dynamic):Dynamic
+		return value == null ? fallback : value;
+
+	// tamanho do primeiro quadro (de preferência da animação parada)
+	static function frameSize(xmlPath:String, prefix:String):Array<Float>
+	{
+		if(!FileSystem.exists(xmlPath)) return null;
+		var content:String = File.getContent(xmlPath);
+		if(content.charCodeAt(0) == 0xFEFF) content = content.substr(1);
+		var chosen:Xml = null;
+		for (node in Xml.parse(content).firstElement().elements())
+		{
+			if(chosen == null) chosen = node;
+			if(prefix != null && node.get('name') != null && StringTools.startsWith(node.get('name'), prefix))
+			{
+				chosen = node;
+				break;
+			}
+		}
+		if(chosen == null) return null;
+		var width:String = or(chosen.get('frameWidth'), chosen.get('width'));
+		var height:String = or(chosen.get('frameHeight'), chosen.get('height'));
+		return [Std.parseFloat(width), Std.parseFloat(height)];
+	}
+
 	static function stageName(id:String):String
 	{
 		var names:Map<String, String> = ['mainStage' => 'stage', 'spookyMansion' => 'spooky', 'phillyTrain' => 'philly',
@@ -123,7 +213,7 @@ class ModImporter
 
 			writeChart(root, song, diff, notes, bpms, focus, {
 				player1: chars.player, player2: chars.opponent, gfVersion: chars.girlfriend,
-				stage: stageName(play.stage), speed: speed == null ? 1.5 : speed
+				stage: FileSystem.exists('$root/data/stages/${play.stage}.json') ? play.stage : stageName(play.stage), speed: speed == null ? 1.5 : speed
 			});
 		}
 
@@ -287,6 +377,281 @@ class ModImporter
 			hideStoryMode: true, hideFreeplay: false,
 			difficulties: [for (d in diffs) d.charAt(0).toUpperCase() + d.substr(1)].join(', ')
 		}));
+	}
+
+	static function files(path:String):Array<String>
+		return FileSystem.exists(path) ? FileSystem.readDirectory(path) : [];
+
+	static function baseName(file:String):String
+		return file.substr(0, file.lastIndexOf('.'));
+
+	static function num(value:Dynamic, fallback:Float):Float
+	{
+		if(value == null) return fallback;
+		var result:Float = Std.parseFloat(Std.string(value));
+		return Math.isNaN(result) ? fallback : result;
+	}
+
+	static function pair(value:Dynamic, x:Float, y:Float):Array<Float>
+	{
+		if(value == null) return [x, y];
+		if(Std.isOfType(value, Array)) return [num(value[0], x), num(value[1], y)];
+		return [num(value, x), num(value, y)];
+	}
+
+	static function makeDirs(path:String)
+	{
+		var current:String = '';
+		for (part in path.split('/'))
+		{
+			current += (current == '' ? '' : '/') + part;
+			makeDir(current);
+		}
+	}
+
+	static function copyFolder(from:String, to:String)
+	{
+		makeDirs(to);
+		for (name in FileSystem.readDirectory(from))
+		{
+			if(FileSystem.isDirectory('$from/$name')) copyFolder('$from/$name', '$to/$name');
+			else copy('$from/$name', '$to/$name');
+		}
+	}
+
+	// traz a imagem (e o XML) para mods/<mod>/images e devolve o nome usado pelo Psych
+	static function image(root:String, asset:String, library:String):String
+	{
+		var parts:Array<String> = asset.split(':');
+		var name:String = parts[parts.length - 1];
+		var places:Array<String> = ['images', 'shared/images'];
+		if(parts.length > 1) places.push('${parts[0]}/images');
+		if(library != null && library.length > 0) places.push('$library/images');
+
+		for (place in places)
+		{
+			var source:String = '$root/$place/$name';
+			var isFolder:Bool = FileSystem.exists(source) && FileSystem.isDirectory(source);
+			if(!isFolder && !FileSystem.exists('$source.png')) continue;
+			if(place == 'images') break;
+
+			var target:String = '$root/images/$name';
+			var slash:Int = target.lastIndexOf('/');
+			makeDirs(target.substr(0, slash));
+			if(isFolder) copyFolder(source, target);
+			for (ext in ['.png', '.xml', '.txt'])
+				copy(source + ext, target + ext);
+			break;
+		}
+		return name;
+	}
+
+	static function save(folder:String, name:String, data:Dynamic)
+	{
+		makeDirs(folder);
+		if(!FileSystem.exists('$folder/$name.json'))
+			File.saveContent('$folder/$name.json', Json.stringify(data));
+	}
+
+	static function saveCharacter(root:String, id:String, anims:Array<Dynamic>, image:String, scale:Float, flip:Bool,
+		position:Array<Float>, camera:Array<Float>, icon:String, sing:Float, pixel:Bool, color:Array<Int>)
+	{
+		save('$root/characters', id, {
+			animations: anims, image: image, scale: scale, flip_x: flip, position: position, camera_position: camera,
+			healthicon: icon, sing_duration: sing, no_antialiasing: pixel, healthbar_colors: color, vocals_file: ''
+		});
+	}
+
+	static function vsliceCharacter(root:String, id:String)
+	{
+		if(FileSystem.exists('$root/characters/$id.json')) return;
+		var data:Dynamic = read('$root/data/characters/$id.json');
+		if(data.assetPath == null || data.animations == null) return;
+
+		var images:Array<String> = [image(root, data.assetPath, null)];
+		var anims:Array<Dynamic> = [];
+		for (anim in (data.animations : Array<Dynamic>))
+		{
+			if(anim.assetPath != null)
+			{
+				var extra:String = image(root, anim.assetPath, null);
+				if(images.indexOf(extra) < 0) images.push(extra);
+			}
+			var indices:Array<Int> = anim.frameIndices == null ? [] : anim.frameIndices;
+			anims.push({anim: anim.name, name: anim.prefix == null ? anim.name : anim.prefix, fps: Std.int(num(anim.frameRate, 24)),
+				loop: anim.looped == true, indices: indices, offsets: pair(anim.offsets, 0, 0)});
+		}
+		// V-Slice posiciona pelos pés, o Psych pelo canto superior esquerdo
+		var idle:String = null;
+		for (entry in (data.animations : Array<Dynamic>))
+			if(entry.name == 'idle' || entry.name == 'danceLeft') idle = entry.prefix;
+		var size:Array<Float> = frameSize('$root/images/${images[0]}.xml', idle);
+		var scale:Float = num(data.scale, 1);
+		var position:Array<Float> = pair(data.offsets, 0, 0);
+		if(size != null)
+		{
+			// diferença entre os pontos padrão do V-Slice e os do Psych
+			var base:Array<Float> = id.indexOf('gf') == 0 ? [351.5, 657] : (data.flipX == true ? [219.5, 785] : [235, 785]);
+			position = [position[0] + base[0] - size[0] * scale / 2, position[1] + base[1] - size[1] * scale];
+		}
+		image(root, 'icons/icon-' + (data.healthIcon != null && data.healthIcon.id != null ? data.healthIcon.id : id), null);
+
+		saveCharacter(root, id, anims, images.join(','), scale, data.flipX == true,
+			position, pair(data.cameraOffsets, 0, 0),
+			data.healthIcon != null && data.healthIcon.id != null ? data.healthIcon.id : id,
+			num(data.singTime, 4), data.isPixel == true, [161, 161, 161]);
+	}
+
+	static function codenameCharacter(root:String, id:String)
+	{
+		if(FileSystem.exists('$root/characters/$id.json')) return;
+		var xml:Xml = Xml.parse(File.getContent('$root/data/characters/$id.xml')).firstElement();
+
+		var anims:Array<Dynamic> = [];
+		for (node in xml.elementsNamed('anim'))
+		{
+			var indices:Array<Int> = [];
+			if(node.get('indices') != null)
+				for (part in node.get('indices').split(','))
+				{
+					var range:Array<String> = part.split('..');
+					var from:Int = Std.int(num(range[0], 0));
+					var to:Int = Std.int(num(range[range.length - 1], from));
+					for (i in from...to + 1) indices.push(i);
+				}
+			anims.push({anim: node.get('name'), name: node.get('anim'), fps: Std.int(num(node.get('fps'), 24)),
+				loop: node.get('loop') == 'true', indices: indices, offsets: [num(node.get('x'), 0), num(node.get('y'), 0)]});
+		}
+
+		var color:Array<Int> = [161, 161, 161];
+		var hex:String = xml.get('color');
+		if(hex != null)
+		{
+			var value:Null<Int> = Std.parseInt('0x' + hex.substr(hex.length - 6));
+			if(value != null) color = [(value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF];
+		}
+		var sprite:String = xml.get('sprite') == null ? id : xml.get('sprite');
+		saveCharacter(root, id, anims, image(root, 'characters/$sprite', null), num(xml.get('scale'), 1), xml.get('flipX') == 'true',
+			[num(xml.get('x'), 0), num(xml.get('y'), 0)], [num(xml.get('camx'), 0), num(xml.get('camy'), 0)],
+			xml.get('icon') == null ? id : xml.get('icon'), num(xml.get('holdTime'), 4), xml.get('antialiasing') == 'false', color);
+	}
+
+	static function prop(name:String, asset:String, x:Float, y:Float, scale:Array<Float>, scroll:Array<Float>,
+		alpha:Float, flip:Bool, anims:Array<Dynamic>):Dynamic
+	{
+		var solid:Bool = StringTools.startsWith(asset, '#');
+		return {type: solid ? 'square' : (anims.length > 0 ? 'animatedSprite' : 'sprite'), name: name, image: solid ? '' : asset,
+			x: x, y: y, scale: scale, scroll: scroll, alpha: alpha, angle: 0, color: solid ? asset.substr(asset.length - 6) : 'FFFFFF',
+			filters: 3, antialiasing: true, flipX: flip, flipY: false, animations: anims,
+			firstAnimation: anims.length > 0 ? anims[0].anim : null};
+	}
+
+	static function saveStage(root:String, id:String, zoom:Float, pixel:Bool, bf:Array<Float>, gf:Array<Float>,
+		dad:Array<Float>, objects:Array<Dynamic>)
+	{
+		save('$root/stages', id, {
+			directory: '', defaultZoom: zoom, isPixelStage: pixel, boyfriend: bf, girlfriend: gf, opponent: dad,
+			hide_girlfriend: false, camera_boyfriend: [0, 0], camera_opponent: [0, 0], camera_girlfriend: [0, 0],
+			camera_speed: 1, objects: objects
+		});
+	}
+
+	static function vsliceStage(root:String, id:String)
+	{
+		if(FileSystem.exists('$root/stages/$id.json')) return;
+		var data:Dynamic = read('$root/data/stages/$id.json');
+		var layers:Array<{z:Float, order:Int, object:Dynamic}> = [];
+		var pixel:Bool = false;
+
+		var props:Array<Dynamic> = data.props == null ? [] : data.props;
+		for (p in props)
+		{
+			var anims:Array<Dynamic> = [];
+			if(p.animations != null)
+				for (anim in (p.animations : Array<Dynamic>))
+				{
+					var first:Bool = anim.name == p.startingAnimation;
+					var entry:Dynamic = {anim: anim.name, name: anim.prefix, fps: Std.int(num(anim.frameRate, 24)),
+						loop: anim.looped == true, indices: anim.frameIndices == null ? [] : anim.frameIndices, offsets: pair(anim.offsets, 0, 0)};
+					if(first) anims.unshift(entry);
+					else anims.push(entry);
+				}
+			var asset:String = p.assetPath;
+			if(asset == null) continue;
+			if(!StringTools.startsWith(asset, '#')) asset = image(root, asset, data.directory);
+			if(p.isPixel == true) pixel = true;
+
+			var position:Array<Float> = pair(p.position, 0, 0);
+			var object:Dynamic = prop(p.name, asset, position[0], position[1], pair(p.scale, 1, 1), pair(p.scroll, 1, 1),
+				num(p.alpha, 1), p.flipX == true, anims);
+			if(p.isPixel == true) object.antialiasing = false;
+			layers.push({z: num(p.zIndex, 0), order: layers.length, object: object});
+		}
+
+		// V-Slice guarda a posição dos pés; usamos a diferença em relação ao stage principal
+		var chars:Dynamic = data.characters == null ? {} : data.characters;
+		function place(key:String, type:String, vx:Float, vy:Float, px:Float, py:Float, z:Float):Array<Float>
+		{
+			var info:Dynamic = Reflect.field(chars, key);
+			var position:Array<Float> = pair(info == null ? null : info.position, vx, vy);
+			layers.push({z: info == null ? z : num(info.zIndex, z), order: layers.length, object: {type: type}});
+			return [px + position[0] - vx, py + position[1] - vy];
+		}
+		var gf:Array<Float> = place('gf', 'gf', 751.5, 787, 400, 130, 100);
+		var dad:Array<Float> = place('dad', 'dad', 335, 885, 100, 100, 200);
+		var bf:Array<Float> = place('bf', 'boyfriend', 989.5, 885, 770, 100, 300);
+
+		layers.sort(function(a, b) return a.z == b.z ? a.order - b.order : Reflect.compare(a.z, b.z));
+		saveStage(root, id, num(data.cameraZoom, 1), pixel, bf, gf, dad, [for (layer in layers) layer.object]);
+	}
+
+	static function codenameStage(root:String, id:String)
+	{
+		if(FileSystem.exists('$root/stages/$id.json')) return;
+		var xml:Xml = Xml.parse(File.getContent('$root/data/stages/$id.xml')).firstElement();
+		var folder:String = xml.get('folder') == null ? '' : xml.get('folder');
+		var objects:Array<Dynamic> = [];
+		var positions:Map<String, Array<Float>> = ['boyfriend' => [770, 100], 'gf' => [400, 130], 'dad' => [100, 100]];
+		var placed:Array<String> = [];
+		var types:Map<String, String> = ['boyfriend' => 'boyfriend', 'bf' => 'boyfriend', 'girlfriend' => 'gf', 'gf' => 'gf', 'dad' => 'dad', 'opponent' => 'dad'];
+
+		function walk(parent:Xml)
+		{
+			for (node in parent.elements())
+			{
+				var tag:String = node.nodeName;
+				if(types.exists(tag))
+				{
+					var type:String = types.get(tag);
+					var normal:Array<Float> = positions.get(type);
+					positions.set(type, [num(node.get('x'), normal[0]), num(node.get('y'), normal[1])]);
+					objects.push({type: type});
+					placed.push(type);
+				}
+				else if(tag == 'sprite' || tag == 'spr' || tag == 'sparrow')
+				{
+					var sprite:String = node.get('sprite') == null ? node.get('name') : node.get('sprite');
+					if(sprite == null) continue;
+					var anims:Array<Dynamic> = [];
+					for (anim in node.elementsNamed('anim'))
+						anims.push({anim: anim.get('name'), name: anim.get('anim'), fps: Std.int(num(anim.get('fps'), 24)),
+							loop: anim.get('loop') != 'false', indices: [], offsets: [num(anim.get('x'), 0), num(anim.get('y'), 0)]});
+
+					var scale:Float = num(node.get('scale'), 1);
+					var scroll:Float = num(node.get('scroll'), 1);
+					objects.push(prop(node.get('name'), image(root, folder + sprite, null), num(node.get('x'), 0), num(node.get('y'), 0),
+						[num(node.get('scalex'), scale), num(node.get('scaley'), scale)],
+						[num(node.get('scrollx'), scroll), num(node.get('scrolly'), scroll)],
+						num(node.get('alpha'), 1), node.get('flipX') == 'true', anims));
+				}
+				else walk(node);
+			}
+		}
+		walk(xml);
+
+		for (type in ['gf', 'dad', 'boyfriend'])
+			if(placed.indexOf(type) < 0) objects.push({type: type});
+		saveStage(root, id, num(xml.get('zoom'), 1), false, positions.get('boyfriend'), positions.get('gf'), positions.get('dad'), objects);
 	}
 	#end
 }

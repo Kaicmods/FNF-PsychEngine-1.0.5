@@ -81,7 +81,8 @@ class Highscore
 	static function scoreKey(song:String, diff:Int):String
 	{
 		var mania:Int = Std.int(ClientPrefs.getGameplaySetting('mania'));
-		return formatSong(song, diff) + (mania == 4 ? '' : '-${mania}k');
+		var side:String = ClientPrefs.getGameplaySetting('opponentplay') == true ? '-opp' : '';
+		return formatSong(song, diff) + (mania == 4 ? '' : '-${mania}k') + side;
 	}
 
 	public static function formatSong(song:String, diff:Int):String

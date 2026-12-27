@@ -59,6 +59,12 @@ class FreeplayState extends MusicBeatState
 	var searchCooldown:Int = 0;
 	var query:String = '';
 	var searchText:FlxText;
+	var searchCount:FlxText;
+	var searchHighlight:FlxSprite;
+	var searchRows:Array<FlxText> = [];
+	var searchMods:Array<FlxText> = [];
+	var searchParts:Array<FlxSprite> = [];
+	static inline var SEARCH_ROWS:Int = 8;
 
 	var scrollTrack:FlxSprite;
 	var scrollThumb:FlxSprite;
@@ -546,25 +552,55 @@ class FreeplayState extends MusicBeatState
 	// TAB: busca com lista de resultados (nome da música ou do mod)
 	var results:Array<Int> = [];
 	var resultIndex:Int = 0;
-	var searchBG:FlxSprite;
+
+	function searchBox(x:Float, y:Float, width:Int, height:Int, color:Int, alpha:Float = 1):FlxSprite
+	{
+		var box:FlxSprite = new FlxSprite(x, y).makeGraphic(width, height, color);
+		box.alpha = alpha;
+		box.scrollFactor.set();
+		searchParts.push(box);
+		add(box);
+		return box;
+	}
+
+	function searchLabel(x:Float, y:Float, width:Float, size:Int, color:Int, align:flixel.text.FlxTextAlign):FlxText
+	{
+		var label:FlxText = new FlxText(x, y, width, '', size);
+		label.setFormat(Paths.font('vcr.ttf'), size, color, align);
+		label.scrollFactor.set();
+		searchParts.push(label);
+		add(label);
+		return label;
+	}
+
+	function buildSearch()
+	{
+		searchBox(0, 0, FlxG.width, FlxG.height, 0xFF000000, 0.65); // escurece o fundo
+		searchBox(256, 66, 768, 588, 0xFF7C5CFF); // borda
+		searchBox(260, 70, 760, 580, 0xFF17132B);
+		searchBox(260, 70, 760, 56, 0xFF2A2250);
+		searchLabel(280, 84, 500, 30, 0xFFFFFFFF, LEFT).text = 'SEARCH SONGS';
+		searchCount = searchLabel(700, 88, 300, 22, 0xFFB7A8FF, RIGHT);
+
+		searchBox(280, 142, 720, 52, 0xFFFFFFFF);
+		searchText = searchLabel(296, 154, 690, 28, 0xFF17132B, LEFT);
+
+		searchHighlight = searchBox(280, 208, 720, 44, 0xFF7C5CFF);
+		for (i in 0...SEARCH_ROWS)
+		{
+			searchRows.push(searchLabel(296, 218 + i * 46, 470, 24, 0xFFFFFFFF, LEFT));
+			searchMods.push(searchLabel(776, 221 + i * 46, 210, 18, 0xFFB7A8FF, RIGHT));
+		}
+		searchLabel(260, 616, 760, 18, 0xFF9D93C9, CENTER).text = 'UP / DOWN: choose     ENTER: go     ESC: close';
+		FlxG.stage.addEventListener(openfl.events.KeyboardEvent.KEY_DOWN, onSearchKey);
+	}
 
 	function openSearch()
 	{
 		searching = true;
 		query = '';
-		if(searchText == null)
-		{
-			searchBG = new FlxSprite(240, 80).makeGraphic(800, 440, FlxColor.BLACK);
-			searchBG.alpha = 0.85;
-			searchBG.scrollFactor.set();
-			add(searchBG);
-			searchText = new FlxText(260, 100, 760, '', 26);
-			searchText.setFormat(Paths.font('vcr.ttf'), 26, FlxColor.WHITE, LEFT);
-			searchText.scrollFactor.set();
-			add(searchText);
-			FlxG.stage.addEventListener(openfl.events.KeyboardEvent.KEY_DOWN, onSearchKey);
-		}
-		searchText.visible = searchBG.visible = true;
+		if(searchText == null) buildSearch();
+		for (part in searchParts) part.visible = true;
 		updateResults();
 	}
 
@@ -572,7 +608,7 @@ class FreeplayState extends MusicBeatState
 	{
 		searching = false;
 		searchCooldown = 2;
-		searchText.visible = searchBG.visible = false;
+		for (part in searchParts) part.visible = false;
 	}
 
 	// ignora maiúsculas, espaços, hífens e acentos
@@ -604,19 +640,34 @@ class FreeplayState extends MusicBeatState
 		drawResults();
 	}
 
+	function shorten(text:String, max:Int):String
+		return text.length > max ? text.substr(0, max - 3) + '...' : text;
+
 	function drawResults()
 	{
-		var text:String = 'SEARCH: ${query}_\n${results.length} found\n\n';
-		var start:Int = Std.int(Math.max(0, resultIndex - 4));
-		for (n in start...Std.int(Math.min(results.length, start + 9)))
+		searchText.text = query.length > 0 ? shorten(query, 38) + '_' : 'Type a song or mod name...';
+		searchCount.text = results.length == 1 ? '1 song' : '${results.length} songs';
+
+		var start:Int = Std.int(Math.max(0, Math.min(resultIndex - 3, results.length - SEARCH_ROWS)));
+		for (row in 0...SEARCH_ROWS)
 		{
-			var song = songs[results[n]];
-			var line:String = (n == resultIndex ? '> ' : '  ') + song.songName;
-			if(song.folder != null && song.folder.length > 0) line += '  [${song.folder}]';
-			if(line.length > 50) line = line.substr(0, 47) + '...';
-			text += line + '\n';
+			var n:Int = start + row;
+			var name:String = '';
+			var mod:String = '';
+			if(n < results.length)
+			{
+				var song = songs[results[n]];
+				name = shorten(song.songName, 30);
+				if(song.folder != null) mod = shorten(song.folder, 18);
+			}
+			else if(row == 0) name = 'Nothing found :(';
+
+			searchRows[row].text = name;
+			searchMods[row].text = mod;
 		}
-		searchText.text = text + '\nUP/DOWN: choose   ENTER: go   ESC: cancel';
+
+		searchHighlight.visible = results.length > 0;
+		searchHighlight.y = 208 + (resultIndex - start) * 46;
 	}
 
 	function onSearchKey(event:openfl.events.KeyboardEvent)

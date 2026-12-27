@@ -74,6 +74,7 @@ import crowplexus.hscript.Printer;
 **/
 class PlayState extends MusicBeatState
 {
+	public var opponentPlay:Bool = false;
 	public static var STRUM_X = 42;
 	public static var STRUM_X_MIDDLESCROLL = -278;
 
@@ -288,6 +289,7 @@ class PlayState extends MusicBeatState
 		PauseSubState.songName = null; //Reset to default
 		playbackRate = ClientPrefs.getGameplaySetting('songspeed');
 
+		opponentPlay = ClientPrefs.getGameplaySetting('opponentplay');
 		Mania.setKeys(ClientPrefs.getGameplaySetting('mania'));
 		keysArray = Mania.binds(Mania.keys);
 		strumsBlocked = [];
@@ -524,7 +526,7 @@ class PlayState extends MusicBeatState
 		FlxG.worldBounds.set(0, 0, FlxG.width, FlxG.height);
 		moveCameraSection();
 
-		healthBar = new Bar(0, FlxG.height * (!ClientPrefs.data.downScroll ? 0.89 : 0.11), 'healthBar', function() return health, 0, 2);
+		healthBar = new Bar(0, FlxG.height * (!ClientPrefs.data.downScroll ? 0.89 : 0.11), 'healthBar', function() return opponentPlay ? 2 - health : health, 0, 2);
 		healthBar.screenCenter(X);
 		healthBar.leftToRight = false;
 		healthBar.scrollFactor.set();
@@ -1358,7 +1360,7 @@ class PlayState extends MusicBeatState
 				if (Math.isNaN(holdLength))
 					holdLength = 0.0;
 
-				var gottaHitNote:Bool = (songNotes[1] < totalColumns);
+				var gottaHitNote:Bool = (songNotes[1] < totalColumns) != opponentPlay;
 
 				var lane:Int = Mania.rechart(noteColumn, gottaHitNote, spawnTime, holdLength);
 				if(lane < 0) continue;
@@ -1387,7 +1389,7 @@ class PlayState extends MusicBeatState
 				var swagNote:Note = new Note(spawnTime, noteColumn, oldNote);
 				swagNote.lane = lane;
 				var isAlt: Bool = section.altAnim && !gottaHitNote;
-				swagNote.gfNote = (section.gfSection && gottaHitNote == section.mustHitSection);
+				swagNote.gfNote = (section.gfSection && (gottaHitNote != opponentPlay) == section.mustHitSection);
 				swagNote.animSuffix = isAlt ? "-alt" : "";
 				swagNote.mustPress = gottaHitNote;
 				swagNote.sustainLength = holdLength;
@@ -1581,6 +1583,8 @@ class PlayState extends MusicBeatState
 
 			strumLineNotes.add(babyArrow);
 			babyArrow.playerPosition();
+			if(opponentPlay && !ClientPrefs.data.middleScroll) // você joga do lado esquerdo
+				babyArrow.x += (player == 1 ? -1 : 1) * FlxG.width / 2;
 			if(Mania.keys != 4)
 				babyArrow.x += Mania.offset + Mania.spacing * i - Note.swagWidth * Mania.dir(i);
 		}
@@ -2971,7 +2975,7 @@ class PlayState extends MusicBeatState
 		RecalculateRating(true);
 
 		// play character anims
-		var char:Character = boyfriend;
+		var char:Character = opponentPlay ? dad : boyfriend;
 		if((note != null && note.gfNote) || (SONG.notes[curSection] != null && SONG.notes[curSection].gfSection)) char = gf;
 
 		if(char != null && (note == null || !note.noMissAnimation) && char.hasMissAnimations)
@@ -2988,7 +2992,8 @@ class PlayState extends MusicBeatState
 				gf.specialAnim = true;
 			}
 		}
-		vocals.volume = 0;
+		if(opponentPlay && opponentVocals.length > 0) opponentVocals.volume = 0;
+		else vocals.volume = 0;
 	}
 
 	function opponentNoteHit(note:Note):Void
@@ -3009,7 +3014,7 @@ class PlayState extends MusicBeatState
 		}
 		else if(!note.noAnimation)
 		{
-			var char:Character = dad;
+			var char:Character = opponentPlay ? boyfriend : dad;
 			var animToPlay:String = singAnimations[Std.int(Math.abs(Math.min(singAnimations.length-1, note.noteData)))] + note.animSuffix;
 			if(note.gfNote) char = gf;
 
@@ -3064,7 +3069,7 @@ class PlayState extends MusicBeatState
 			{
 				var animToPlay:String = singAnimations[Std.int(Math.abs(Math.min(singAnimations.length-1, note.noteData)))] + note.animSuffix;
 
-				var char:Character = boyfriend;
+				var char:Character = opponentPlay ? dad : boyfriend;
 				var animCheck:String = 'hey';
 				if(note.gfNote)
 				{
@@ -3104,6 +3109,7 @@ class PlayState extends MusicBeatState
 			}
 			else strumPlayAnim(false, note.lane, Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
 			vocals.volume = 1;
+			if(opponentPlay) opponentVocals.volume = 1;
 
 			if (!note.isSustainNote)
 			{

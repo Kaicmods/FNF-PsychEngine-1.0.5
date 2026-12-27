@@ -24,6 +24,23 @@ class ScaledSprite extends FlxSprite
 		loadGraphic(Paths.image(image));
 	}
 
+	// spritesheet animado com XML (Sparrow)
+	public function loadAtlas(image:String)
+	{
+		if(Std.isOfType(FlxG.state, states.PlayState) && backend.LowSprites.canUse(image))
+		{
+			var small = backend.LowSprites.load(image);
+			if(small != null)
+			{
+				frames = small;
+				lowFactor = backend.LowSprites.factor();
+				updateHitbox();
+				return;
+			}
+		}
+		frames = Paths.getAtlas(image);
+	}
+
 	// qualquer imagem nova (loadGraphic, makeGraphic...) volta ao normal
 	override function set_frames(value:FlxFramesCollection):FlxFramesCollection
 	{

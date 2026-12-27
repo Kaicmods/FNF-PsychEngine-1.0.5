@@ -59,6 +59,9 @@ class ModsMenuState extends MusicBeatState
 		Paths.clearUnusedMemory();
 		persistentUpdate = false;
 
+		#if MODS_ALLOWED
+		backend.ModImporter.run('mods'); // lê _polymod_meta e mods Codename/V-Slice
+		#end
 		modsList = Mods.parseList();
 		Mods.loadTopMod();
 

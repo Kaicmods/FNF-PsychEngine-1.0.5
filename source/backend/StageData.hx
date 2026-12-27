@@ -156,7 +156,7 @@ class StageData {
 						if(data.type == 'sprite')
 							spr.loadImage(data.image);
 						else
-							spr.frames = Paths.getAtlas(data.image);
+							spr.loadAtlas(data.image);
 						
 						if(data.type == 'animatedSprite' && data.animations != null)
 						{

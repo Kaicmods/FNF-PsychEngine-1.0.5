@@ -345,10 +345,12 @@ class LuaUtils
 				spr.frames = Paths.getPackerAtlas(image);
 
 			case 'sparrow', 'sparrowatlas', 'sparrowv2':
-				spr.frames = Paths.getSparrowAtlas(image);
+				if(Std.isOfType(spr, objects.ScaledSprite)) cast(spr, objects.ScaledSprite).loadAtlas(image);
+				else spr.frames = Paths.getSparrowAtlas(image);
 
 			default:
-				spr.frames = Paths.getAtlas(image);
+				if(Std.isOfType(spr, objects.ScaledSprite)) cast(spr, objects.ScaledSprite).loadAtlas(image);
+				else spr.frames = Paths.getAtlas(image);
 		}
 	}
 
