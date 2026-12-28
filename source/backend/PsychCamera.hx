@@ -17,7 +17,10 @@ class PsychCamera extends FlxCamera
 		updateFlash(elapsed);
 		updateFade(elapsed);
 
-		flashSprite.filters = filtersEnabled ? filters : null;
+		// um filtro nulo na lista (shader que não carregou) derruba o OpenFL: ignora os nulos
+		var list = filtersEnabled ? filters : null;
+		if(list != null && list.indexOf(null) >= 0) list = [for (filter in list) if(filter != null) filter];
+		flashSprite.filters = list;
 
 		updateFlashSpritePosition();
 		updateShake(elapsed);
