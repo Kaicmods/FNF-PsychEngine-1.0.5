@@ -30,9 +30,8 @@ class VSliceTranspiler
 			body = ~/\bsuper\s*\.\s*[A-Za-z0-9_]+\s*\([^;]*\)\s*;/g.replace(body, '');
 			body = ~/\bsuper\s*\(\s*(['"][^'"]*['"])[^;]*;/g.replace(body, '__id = $1;');
 			body = ~/\bsuper\s*\([^;]*\)\s*;/g.replace(body, '');
-			body = ~/\bthis\s*\./g.replace(body, '');
 			var create:String = body.indexOf('function __new(') >= 0 ? '\n__new();\n' : '';
-			list.push({name: header.matched(1), base: header.matched(2), code: '__id = null;\n' + members(body) + create});
+			list.push({name: header.matched(1), base: header.matched(2), code: '__id = null;\n' + ownFields(members(body)) + create});
 			from = i;
 		}
 		return list;
@@ -64,6 +63,23 @@ class VSliceTranspiler
 		}
 		out.add(body.substring(last));
 		return out.toString();
+	}
+
+	// this.campo da própria classe vira variável solta; o que é herdado vai para o objeto 'self'
+	static function ownFields(body:String):String
+	{
+		var names:Map<String, Bool> = [];
+		for (pattern in [~/\bfunction\s+([A-Za-z0-9_]+)/, ~/(?:^|\n)[ \t]*([A-Za-z0-9_]+)[ \t]*=[^=]/, ~/\bvar\s+([A-Za-z0-9_]+)/])
+		{
+			var rest:String = body;
+			while(pattern.match(rest))
+			{
+				names.set(pattern.matched(1), true);
+				rest = pattern.matchedRight();
+			}
+		}
+		return ~/\bthis\s*\.\s*([A-Za-z0-9_]+)/g.map(body, function(found:EReg)
+			return names.exists(found.matched(1)) ? found.matched(1) : 'self.' + found.matched(1));
 	}
 
 	static function skipString(text:String, start:Int):Int

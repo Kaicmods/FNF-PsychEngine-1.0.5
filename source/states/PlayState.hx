@@ -1853,6 +1853,7 @@ class PlayState extends MusicBeatState
 
 			paused = false;
 			callOnScripts('onResume');
+			#if HSCRIPT_ALLOWED psychlua.VSliceScripts.call('onResume', [{}]); #end
 			resetRPC(startTimer != null && startTimer.finished);
 		}
 	}
@@ -1954,6 +1955,7 @@ class PlayState extends MusicBeatState
 		if (controls.PAUSE && startedCountdown && canPause)
 		{
 			var ret:Dynamic = callOnScripts('onPause', null, true);
+			#if HSCRIPT_ALLOWED if(ret != LuaUtils.Function_Stop) psychlua.VSliceScripts.call('onPause', [{}]); #end
 			if(ret != LuaUtils.Function_Stop) {
 				openPauseMenu();
 			}
@@ -2240,6 +2242,7 @@ class PlayState extends MusicBeatState
 		if (((skipHealthCheck && instakillOnMiss) || health <= 0) && !practiceMode && !isDead && gameOverTimer == null)
 		{
 			var ret:Dynamic = callOnScripts('onGameOver', null, true);
+			#if HSCRIPT_ALLOWED if(ret != LuaUtils.Function_Stop) psychlua.VSliceScripts.call('onGameOver', [{}]); #end
 			if(ret != LuaUtils.Function_Stop)
 			{
 				FlxG.animationTimeScale = 1;
@@ -2692,6 +2695,7 @@ class PlayState extends MusicBeatState
 		#end
 
 		var ret:Dynamic = callOnScripts('onEndSong', null, true);
+		#if HSCRIPT_ALLOWED if(ret != LuaUtils.Function_Stop) psychlua.VSliceScripts.call('onSongEnd', [{}]); #end
 		if(ret != LuaUtils.Function_Stop && !transitioning)
 		{
 			#if !switch
@@ -3156,6 +3160,7 @@ class PlayState extends MusicBeatState
 		stagesFunc(function(stage:BaseStage) stage.noteMiss(daNote));
 		var result:Dynamic = callOnLuas('noteMiss', [notes.members.indexOf(daNote), daNote.noteData, daNote.noteType, daNote.isSustainNote]);
 		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('noteMiss', [daNote]);
+		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.note('onNoteMiss', daNote, false); #end
 	}
 
 	function noteMissPress(direction:Int = 1):Void //You pressed a key when there was no notes to press for this key
@@ -3300,6 +3305,7 @@ class PlayState extends MusicBeatState
 		stagesFunc(function(stage:BaseStage) stage.opponentNoteHit(note));
 		var result:Dynamic = callOnLuas('opponentNoteHit', [notes.members.indexOf(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
 		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('opponentNoteHit', [note]);
+		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.note('onNoteHit', note, true); #end
 
 		if (!note.isSustainNote) invalidateNote(note);
 	}
@@ -3404,6 +3410,7 @@ class PlayState extends MusicBeatState
 		stagesFunc(function(stage:BaseStage) stage.goodNoteHit(note));
 		var result:Dynamic = callOnLuas('goodNoteHit', [notes.members.indexOf(note), leData, leType, isSus]);
 		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('goodNoteHit', [note]);
+		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.note('onNoteHit', note, false); #end
 		if(!note.isSustainNote) invalidateNote(note);
 	}
 

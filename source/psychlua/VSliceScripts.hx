@@ -15,6 +15,7 @@ import sys.io.File;
 class VSliceScripts
 {
 	static var scripts:Array<{iris:Iris, id:String, base:String}> = [];
+	static var failed:Map<String, Bool> = []; // erros já mostrados
 	static var game:VPlayState;
 	static var characters:Map<String, String> = []; // id do V-Slice -> nome no Psych
 
@@ -41,13 +42,19 @@ class VSliceScripts
 		for (file in files)
 			for (info in VSliceTranspiler.classes(File.getContent(file)))
 			{
-				var base:String = info.base.substr(info.base.lastIndexOf('.') + 1);
-				if(base != 'Module' && base != 'SongEvent') continue; // stage/personagem/nota: ainda não
+				var base:String = kindOf(info.base.substr(info.base.lastIndexOf('.') + 1));
+				if(base == null)
+				{
+					trace('[V-Slice] $file: "extends ${info.base}" ainda não é suportado');
+					continue;
+				}
 
 				try
 				{
 					var iris:Iris = new Iris(info.code, new IrisConfig('$file:${info.name}', false, true));
 					expose(iris);
+					if(base == 'Stage') exposeStage(iris);
+					if(base == 'Character') exposeCharacter(iris);
 					iris.parse(true);
 					iris.execute();
 					var id:Dynamic = iris.interp.variables.get('__id');
@@ -67,6 +74,105 @@ class VSliceScripts
 		call('onCreate', [{}]);
 	}
 
+	static function kindOf(base:String):String
+	{
+		if(base == 'Module' || base == 'SongEvent') return base;
+		if(base.indexOf('NoteKind') >= 0) return 'NoteKind';
+		if(StringTools.endsWith(base, 'Character')) return 'Character';
+		if(base == 'Stage' || base == 'ScriptedStage') return 'Stage';
+		return null;
+	}
+
+	static function exposeStage(iris:Iris)
+	{
+		var stage:VStage = game.currentStage;
+		iris.set('self', stage, true);
+		iris.set('getNamedProp', stage.getNamedProp, true);
+		iris.set('getDad', stage.getDad, true);
+		iris.set('getBoyfriend', stage.getBoyfriend, true);
+		iris.set('getGirlfriend', stage.getGirlfriend, true);
+		iris.set('add', game.add, true);
+		iris.set('remove', stage.remove, true);
+		iris.set('refresh', stage.refresh, true);
+	}
+
+	// 'self' e playAnimation apontam para o papel em que o personagem está agora
+	static function exposeCharacter(iris:Iris, ?role:String)
+	{
+		var character:VCharacter = new VCharacter(game, null, null, role == null ? 'dad' : role);
+		iris.set('self', character, true);
+		iris.set('playAnimation', character.playAnimation, true);
+		iris.set('getCurrentAnimation', character.getCurrentAnimation, true);
+		iris.set('hasAnimation', character.hasAnimation, true);
+	}
+
+	// o script está valendo agora? (stage e personagem só quando estão em cena)
+	static function active(script:{iris:Iris, id:String, base:String}):Bool
+	{
+		switch(script.base)
+		{
+			case 'Module': return true;
+			case 'Stage': return script.id == PlayState.curStage;
+			case 'Character':
+				var play:PlayState = PlayState.instance;
+				for (entry in [{role: 'dad', char: play.dad}, {role: 'bf', char: play.boyfriend}, {role: 'gf', char: play.gf}])
+					if(entry.char != null && characterId(entry.char.curCharacter) == script.id)
+					{
+						exposeCharacter(script.iris, entry.role);
+						return true;
+					}
+		}
+		return false;
+	}
+
+	static function run(script:{iris:Iris, id:String, base:String}, callback:String, args:Array<Dynamic>)
+	{
+		if(!script.iris.exists(callback)) return;
+		try script.iris.call(callback, args)
+		catch(e:Dynamic)
+		{
+			var key:String = '${script.id}.$callback';
+			if(!failed.exists(key))
+			{
+				failed.set(key, true);
+				error('$key: $e');
+			}
+		}
+	}
+
+	// acerto ou erro de nota; o script pode mudar quanto de vida ela dá ou tira
+	public static function note(callback:String, note:objects.Note, opponent:Bool)
+	{
+		if(scripts.length < 1) return;
+		var play:PlayState = PlayState.instance;
+		var health:Float = callback == 'onNoteMiss' ? -note.missHealth : (opponent || note.isSustainNote ? 0 : note.hitHealth);
+		var direction:Int = note.noteData;
+		var event:Dynamic = {
+			note: {kind: note.noteType, direction: direction, strumTime: note.strumTime, isSustainNote: note.isSustainNote,
+				noteData: {kind: note.noteType, time: note.strumTime, getDirection: function() return direction,
+					getMustHitNote: function() return !opponent}},
+			healthChange: health, judgement: note.rating, comboCount: play.combo, eventCanceled: false
+		};
+
+		for (script in scripts)
+		{
+			if(script.base == 'NoteKind')
+			{
+				if(sameKind(script.id, note.noteType)) run(script, callback, [event]);
+			}
+			else if(active(script)) run(script, callback, [event]);
+		}
+		if(event.healthChange != health) play.health += event.healthChange - health;
+	}
+
+	// o conversor troca símbolos proibidos em nomes de arquivo por '-'
+	static function sameKind(kind:String, type:String):Bool
+	{
+		for (symbol in ['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+			kind = StringTools.replace(kind, symbol, '-');
+		return kind == type;
+	}
+
 	static function find(folder:String, list:Array<String>)
 	{
 		for (file in FileSystem.readDirectory(folder))
@@ -83,7 +189,7 @@ class VSliceScripts
 		iris.set('ModuleHandler', {getModule: getModule}, true);
 		iris.set('CharacterDataParser', {fetchCharacter: fetchCharacter}, true);
 		iris.set('CharacterType', {BF: 'bf', DAD: 'dad', GF: 'gf'}, true);
-		iris.set('Paths', {image: image, getSparrowAtlas: sparrow}, true);
+		iris.set('Paths', {image: image, getSparrowAtlas: sparrow, frag: frag}, true);
 		iris.set('FlxColor', VColor, true);
 		iris.set('FunkinSprite', VSprite, true);
 		iris.set('FlxSprite', VSprite, true);
@@ -91,6 +197,15 @@ class VSliceScripts
 		iris.set('FlxTween', flixel.tweens.FlxTween, true);
 		iris.set('FlxTimer', flixel.util.FlxTimer, true);
 		iris.set('Conductor', {instance: new VConductor()}, true);
+		iris.set('FlxEase', flixel.tweens.FlxEase, true);
+		iris.set('FlxMath', VMath, true);
+		iris.set('FlxText', flixel.text.FlxText, true);
+		iris.set('FlxPoint', VPoint, true);
+		#if (!flash && sys)
+		iris.set('FlxRuntimeShader', flixel.addons.display.FlxRuntimeShader, true);
+		#end
+		iris.set('ShaderFilter', openfl.filters.ShaderFilter, true);
+		iris.set('Assets', {getText: getText, exists: FileSystem.exists}, true);
 	}
 
 	static function image(key:String, ?library:String):Dynamic
@@ -98,6 +213,12 @@ class VSliceScripts
 
 	static function sparrow(key:String, ?library:String):Dynamic
 		return Paths.fileExists('images/$key.xml', TEXT) ? Paths.getSparrowAtlas(key) : null;
+
+	static function frag(key:String):String
+		return Paths.mods(Mods.currentModDirectory + '/shaders/$key.frag');
+
+	static function getText(path:String):String
+		return FileSystem.exists(path) ? File.getContent(path) : null;
 
 	static function getModule(id:String):Dynamic
 	{
@@ -128,8 +249,7 @@ class VSliceScripts
 	public static function call(callback:String, args:Array<Dynamic>)
 	{
 		for (script in scripts)
-			if(script.base == 'Module' && script.iris.exists(callback))
-				script.iris.call(callback, args);
+			if(active(script)) run(script, callback, args);
 	}
 
 	// evento da música: chama o SongEvent que tem o mesmo nome
@@ -150,6 +270,7 @@ class VSliceScripts
 		for (script in scripts) script.iris.destroy();
 		scripts = [];
 		characters = [];
+		failed = [];
 		game = null;
 	}
 

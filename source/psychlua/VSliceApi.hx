@@ -30,6 +30,26 @@ class VColor
 }
 
 @:keep
+class VMath
+{
+	public static function lerp(a:Float, b:Float, ratio:Float):Float return a + (b - a) * ratio;
+	public static function bound(value:Float, min:Float, max:Float):Float return Math.max(min, Math.min(max, value));
+	public static function fastSin(value:Float):Float return Math.sin(value);
+	public static function fastCos(value:Float):Float return Math.cos(value);
+}
+
+@:keep
+class VPoint
+{
+	public static function get(x:Float = 0, y:Float = 0):flixel.math.FlxPoint
+	{
+		var point = new flixel.math.FlxPoint();
+		point.set(x, y);
+		return point;
+	}
+}
+
+@:keep
 class VConductor
 {
 	public function new() {}
@@ -103,7 +123,20 @@ class VPlayState
 	function place(sprite:VSprite)
 	{
 		var at:Int = play.members.length;
-		if(sprite.zIndex < 0)
+		if(sprite.cameras == null || sprite.cameras.indexOf(play.camGame) >= 0 && sprite.zIndex >= 0)
+		{
+			// zIndex padrão do V-Slice: gf 100, dad 200, bf 300
+			for (layer in [{z: 100, group: play.gfGroup}, {z: 200, group: play.dadGroup}, {z: 300, group: play.boyfriendGroup}])
+			{
+				var index:Int = play.members.indexOf(layer.group);
+				if(sprite.zIndex < layer.z && index >= 0)
+				{
+					at = index;
+					break;
+				}
+			}
+		}
+		else if(sprite.zIndex < 0)
 			for (group in ([play.uiGroup, play.noteGroup, play.comboGroup] : Array<FlxBasic>))
 			{
 				var index:Int = play.members.indexOf(group);
@@ -250,6 +283,9 @@ class VCharacter
 		sprite.playAnim(name, restart == true);
 		sprite.specialAnim = ignoreOther == true;
 	}
+
+	public function hasAnimation(name:String) return sprite != null && sprite.hasAnimation(name);
+	public function getCurrentAnimation() return sprite == null ? '' : sprite.getAnimationName();
 
 	public function set_characterType(type:String) {}
 	public function initHealthIcon(isOpponent:Bool) {}
