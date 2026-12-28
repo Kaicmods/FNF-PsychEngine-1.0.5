@@ -184,6 +184,12 @@ class NotesColorSubState extends MusicBeatSubstate
 		NUMPADSEVEN => '7', NUMPADEIGHT => '8', NUMPADNINE => '9', A => 'A', B => 'B', C => 'C', D => 'D', E => 'E', F => 'F'];
 
 	override function update(elapsed:Float) {
+		if(FlxG.keys.justPressed.ALT) // ALT: cores de 1K a 9K
+		{
+			FlxG.sound.play(Paths.sound('scrollMenu'));
+			openSubState(new ManiaColorsSubState());
+			return;
+		}
 		if (controls.BACK) {
 			FlxG.mouse.visible = false;
 			FlxG.sound.play(Paths.sound('cancelMenu'));

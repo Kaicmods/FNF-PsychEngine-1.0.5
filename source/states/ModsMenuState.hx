@@ -122,10 +122,13 @@ class ModsMenuState extends MusicBeatState
 
 		buttonEnableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, Language.getPhrase('enable_all_button', 'ENABLE ALL'), function() {
 			buttonEnableAll.ignoreCheck = false;
+			if(toggledAt == frame) return; // o mesmo clique não pode acionar o outro botão
+			toggledAt = frame;
 			for (mod in modsGroup.members)
 			{
 				if(modsList.disabled.contains(mod.folder))
 				{
+					if(mod.mustRestart) waitingToRestart = true;
 					modsList.disabled.remove(mod.folder);
 					modsList.enabled.push(mod.folder);
 					mod.icon.color = FlxColor.WHITE;
@@ -142,10 +145,13 @@ class ModsMenuState extends MusicBeatState
 
 		buttonDisableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, Language.getPhrase('disable_all_button', 'DISABLE ALL'), function() {
 			buttonDisableAll.ignoreCheck = false;
+			if(toggledAt == frame) return; // o mesmo clique não pode acionar o outro botão
+			toggledAt = frame;
 			for (mod in modsGroup.members)
 			{
 				if(modsList.enabled.contains(mod.folder))
 				{
+					if(mod.mustRestart) waitingToRestart = true;
 					modsList.enabled.remove(mod.folder);
 					modsList.disabled.push(mod.folder);
 					mod.icon.color = 0xFFFF6666;
@@ -312,6 +318,8 @@ class ModsMenuState extends MusicBeatState
 	var holdTime:Float = 0;
 
 	var exportText:FlxText;
+	var frame:Int = 0;
+	var toggledAt:Int = -1;
 	static var dropMessage:String = null;
 
 	#if desktop
@@ -348,6 +356,7 @@ class ModsMenuState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
+		frame++;
 		if(dropMessage != null)
 		{
 			showMessage(dropMessage);

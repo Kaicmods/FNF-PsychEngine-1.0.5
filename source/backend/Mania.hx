@@ -39,7 +39,7 @@ class Mania
 	public static function color(count:Int, lane:Int):Null<Int>
 	{
 		var saved:Null<Int> = ClientPrefs.data.maniaColors.get('${count}_$lane');
-		if(saved != null) return saved;
+		if(saved != null && count != 4) return saved; // o 4K usa a tela normal
 		return count > 4 ? palette[defaults[lane]] : null;
 	}
 

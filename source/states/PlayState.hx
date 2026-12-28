@@ -75,6 +75,46 @@ import crowplexus.hscript.Printer;
 class PlayState extends MusicBeatState
 {
 	public var opponentPlay:Bool = false;
+	public static var lastResult:String = null;
+
+
+	var counterText:FlxText;
+	var timingText:FlxText;
+
+	function updateCounter()
+	{
+		if(!ClientPrefs.data.judgementCounter || ClientPrefs.data.hideHud) return;
+		if(counterText == null)
+		{
+			counterText = new FlxText(10, FlxG.height * 0.58, 300, '', 18);
+			counterText.setFormat(Paths.font('vcr.ttf'), 18, FlxColor.WHITE, LEFT, OUTLINE, FlxColor.BLACK);
+			counterText.scrollFactor.set();
+			counterText.cameras = [camHUD];
+			add(counterText);
+		}
+		var lines:Array<String> = [for (rating in ratingsData) '${rating.name.toUpperCase()}: ${rating.hits}'];
+		lines.push('MISS: $songMisses');
+		counterText.text = lines.join('\n');
+	}
+
+	function showTiming(early:Float)
+	{
+		if(!ClientPrefs.data.msIndicator || ClientPrefs.data.hideHud || cpuControlled) return;
+		if(timingText == null)
+		{
+			timingText = new FlxText(0, FlxG.height * 0.6, FlxG.width, '', 22);
+			timingText.setFormat(Paths.font('vcr.ttf'), 22, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
+			timingText.scrollFactor.set();
+			timingText.cameras = [camHUD];
+			add(timingText);
+		}
+		var ms:Int = Math.round(early);
+		timingText.text = ms == 0 ? '0 ms' : '${Std.int(Math.abs(ms))} ms ' + (ms > 0 ? Language.getPhrase('timing_early', 'EARLY') : Language.getPhrase('timing_late', 'LATE'));
+		timingText.color = Math.abs(ms) <= 45 ? 0xFF7CFF7C : (ms > 0 ? 0xFF7CD4FF : 0xFFFF9F7C);
+		FlxTween.cancelTweensOf(timingText);
+		timingText.alpha = 1;
+		FlxTween.tween(timingText, {alpha: 0}, 0.25, {startDelay: 0.45});
+	}
 
 	// replay
 	public static var watchRequest:Bool = false; // ligado pelo F3 no freeplay
@@ -1309,6 +1349,7 @@ class PlayState extends MusicBeatState
 			return;
 
 		updateScoreText();
+		updateCounter();
 		if (!miss && !cpuControlled && scoreBop)
 			doScoreBop();
 
@@ -1762,6 +1803,14 @@ class PlayState extends MusicBeatState
 				babyArrow.x += (player == 1 ? -1 : 1) * FlxG.width / 2;
 			if(Mania.keys != 4)
 				babyArrow.x += Mania.offset + Mania.spacing * i - Note.swagWidth * Mania.dir(i);
+
+			var moved:Array<Float> = ClientPrefs.data.hudOffsets; // HUD Editor
+			var slot:Int = player < 1 ? 6 : 8;
+			if(moved.length > slot + 1)
+			{
+				babyArrow.x += moved[slot];
+				babyArrow.y += moved[slot + 1];
+			}
 		}
 	}
 
@@ -2643,6 +2692,13 @@ class PlayState extends MusicBeatState
 			var percent:Float = ratingPercent;
 			if(Math.isNaN(percent)) percent = 0;
 			if(watching == null) Highscore.saveScore(Song.loadedSongName, songScore, storyDifficulty, percent);
+			if(watching == null && !isStoryMode && !chartingMode)
+			{
+				var result:Array<String> = [Song.loadedSongName.toUpperCase(), 'SCORE: $songScore', '${CoolUtil.floorDecimal(percent * 100, 2)}%'];
+				for (rating in ratingsData) result.push('${rating.name.toUpperCase()}: ${rating.hits}');
+				result.push('MISS: $songMisses');
+				lastResult = result.join('\n');
+			}
 			if(watching == null && ClientPrefs.getGameplaySetting('mirrornotes') != true
 				&& ClientPrefs.getGameplaySetting('randomnotes') != true && fromStart && !cpuControlled && !practiceMode && !controls.controllerMode)
 				backend.Replay.save(replayFile, recorded);
@@ -2756,6 +2812,7 @@ class PlayState extends MusicBeatState
 	private function popUpScore(note:Note = null):Void
 	{
 		var noteDiff:Float = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
+		showTiming((note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset) / playbackRate);
 		vocals.volume = 1;
 
 		if (!ClientPrefs.data.comboStacking && comboGroup.members.length > 0)

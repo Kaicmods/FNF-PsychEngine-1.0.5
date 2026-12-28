@@ -7,10 +7,8 @@ class OptionsState extends MusicBeatState
 {
 	var options:Array<String> = [
 		'Note Colors',
-		'Mania Colors',
 		'HUD Editor',
 		'Fan Guide',
-		'Backup',
 		'Controls',
 		'Adjust Delay and Combo',
 		'Graphics',
@@ -28,14 +26,10 @@ class OptionsState extends MusicBeatState
 		{
 			case 'Note Colors':
 				openSubState(new options.NotesColorSubState());
-			case 'Backup':
-				openSubState(new options.BackupSubState());
 			case 'Fan Guide':
 				openSubState(new options.GuideSubState());
 			case 'HUD Editor':
 				openSubState(new options.HudEditorSubState());
-			case 'Mania Colors':
-				openSubState(new options.ManiaColorsSubState());
 			case 'Controls':
 				openSubState(new options.ControlsSubState());
 			case 'Graphics':
@@ -76,6 +70,7 @@ class OptionsState extends MusicBeatState
 			var optionText:Alphabet = new Alphabet(0, 0, Language.getPhrase('options_$option', option), true);
 			optionText.screenCenter();
 			optionText.y += (92 * (num - (options.length / 2))) + 45;
+			optionText.x += num % 2 == 0 ? -700 : 700; // entrada pelos lados
 			grpOptions.add(optionText);
 		}
 
@@ -101,6 +96,20 @@ class OptionsState extends MusicBeatState
 
 	override function update(elapsed:Float) {
 		super.update(elapsed);
+
+		// a lista desliza até a opção escolhida, que se destaca para a direita
+		var ease:Float = 1 - Math.exp(-elapsed * 12);
+		for (item in grpOptions.members)
+		{
+			var selected:Bool = item.targetY == 0;
+			item.y = FlxMath.lerp(item.y, (FlxG.height - item.height) / 2 + 92 * item.targetY, ease);
+			item.x = FlxMath.lerp(item.x, (FlxG.width - item.width) / 2 + (selected ? 40 : 0), ease);
+			if(selected)
+			{
+				selectorLeft.setPosition(item.x - 63, item.y);
+				selectorRight.setPosition(item.x + item.width + 15, item.y);
+			}
+		}
 
 		if (controls.UI_UP_P)
 			changeSelection(-1);
@@ -129,8 +138,6 @@ class OptionsState extends MusicBeatState
 		{
 			item.targetY = num - curSelected;
 			item.alpha = 0.6;
-			// a opção selecionada fica no meio e a lista rola
-			item.y = (FlxG.height - item.height) / 2 + 92 * item.targetY;
 			if (item.targetY == 0)
 			{
 				item.alpha = 1;

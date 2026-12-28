@@ -223,6 +223,7 @@ class FreeplayState extends MusicBeatState
 		bottomText.setFormat(Paths.font("vcr.ttf"), size, FlxColor.WHITE, CENTER);
 		bottomText.scrollFactor.set();
 		createScrollBar();
+		showLastResult();
 
 		infoText = new FlxText(10, FlxG.height - 114, 700, '', 18);
 		infoText.setFormat(Paths.font('vcr.ttf'), 18, FlxColor.WHITE, LEFT, OUTLINE, FlxColor.BLACK);
@@ -280,6 +281,8 @@ class FreeplayState extends MusicBeatState
 			return;
 		}
 		if(updateLibrary(elapsed)) return;
+		if(FlxG.keys.justPressed.F4 && !player.playingMusic && songs.length > 1) // música aleatória
+			changeSelection((FlxG.random.int(1, songs.length - 1)), true);
 		updateScrollBar();
 
 		if(FlxG.keys.justPressed.TAB && !player.playingMusic)
@@ -836,6 +839,20 @@ class FreeplayState extends MusicBeatState
 
 	var infoText:FlxText;
 
+	function showLastResult()
+	{
+		if(PlayState.lastResult == null) return;
+		var panel:FlxText = new FlxText(FlxG.width - 340, 130, 300, PlayState.lastResult, 22);
+		panel.setFormat(Paths.font('vcr.ttf'), 22, FlxColor.WHITE, RIGHT, OUTLINE, FlxColor.BLACK);
+		panel.scrollFactor.set();
+		add(panel);
+		PlayState.lastResult = null;
+
+		panel.x += 360;
+		FlxTween.tween(panel, {x: panel.x - 360}, 0.5, {ease: flixel.tweens.FlxEase.backOut});
+		FlxTween.tween(panel, {alpha: 0}, 0.6, {startDelay: 6});
+	}
+
 	// existe replay desta música, dificuldade e modo?
 	function hasReplay():Bool
 	{
@@ -853,7 +870,7 @@ class FreeplayState extends MusicBeatState
 	var infoKey:String = '';
 	var infoWait:Float = 0;
 
-	// F: favorita, F1: filtro, F2: ordem; devolve true se a lista for recarregar
+	// F: favorita, F1: filtro; devolve true se a lista for recarregar
 	function updateLibrary(elapsed:Float):Bool
 	{
 		if(infoText == null || player.playingMusic || songs.length == 0) return false;
@@ -865,10 +882,9 @@ class FreeplayState extends MusicBeatState
 			FlxG.sound.play(Paths.sound('confirmMenu'), 0.5);
 			infoKey = '';
 		}
-		if(FlxG.keys.justPressed.F1 || FlxG.keys.justPressed.F2)
+		if(FlxG.keys.justPressed.F1)
 		{
-			if(FlxG.keys.justPressed.F1) backend.FreeplayLibrary.nextFilter();
-			else backend.FreeplayLibrary.sort = (backend.FreeplayLibrary.sort + 1) % 3;
+			backend.FreeplayLibrary.nextFilter();
 			curSelected = 0;
 			persistentUpdate = false;
 			MusicBeatState.resetState();
@@ -896,16 +912,18 @@ class FreeplayState extends MusicBeatState
 		if(filterName == 'ALL') filterName = Language.getPhrase('lib_all', 'ALL');
 		else if(filterName == 'FAVORITES') filterName = Language.getPhrase('lib_favorites', 'FAVORITES');
 		else if(filterName == 'RECENT') filterName = Language.getPhrase('lib_recent', 'RECENT');
-		var sortName:String = [Language.getPhrase('lib_default', 'DEFAULT'), Language.getPhrase('lib_name', 'NAME'),
-			Language.getPhrase('lib_score', 'SCORE')][backend.FreeplayLibrary.sort];
+
+		var best:Float = Highscore.getRating(Paths.formatToSongPath(song.songName), curDifficulty);
+		if(best > 0) details += '   ' + Language.getPhrase('lib_best', 'BEST') + ': ${CoolUtil.floorDecimal(best * 100, 2)}%';
 
 		infoText.text = details + (backend.FreeplayLibrary.isFavorite(song) ? '   * ' + Language.getPhrase('lib_favorite', 'FAVORITE') : '')
 			+ '\n' + (hasReplay() ? Language.getPhrase('replay_watch', 'F3: WATCH REPLAY') : Language.getPhrase('replay_none', 'No replay yet: finish the song once'))
-			+ '\nF: ' + Language.getPhrase('lib_favorite', 'FAVORITE') + '   F1: ' + filterName + '   F2: ' + sortName;
+			+ '\nF4: ' + Language.getPhrase('lib_random', 'RANDOM') + '   F: ' + Language.getPhrase('lib_favorite', 'FAVORITE') + '   F1: ' + filterName;
 	}
 
 	var selectedTime:Float = 0;
 	var animatedSong:Int = -1;
+	var listKick:Float = 0;
 	var cleanedAt:Int = -1;
 
 	public function updateTexts(elapsed:Float = 0.0)
@@ -918,8 +936,14 @@ class FreeplayState extends MusicBeatState
 		}
 		_lastVisibles.resize(0); // reaproveita a lista, sem criar outra a cada quadro
 
+		// saltos grandes (Home/End) não passam por todas as músicas do meio
+		if(Math.abs(curSelected - lerpSelected) > 6)
+			lerpSelected = curSelected + (lerpSelected < curSelected ? -6 : 6);
+
+		listKick = FlxMath.lerp(0, listKick, Math.exp(-elapsed * 14));
 		if(animatedSong != curSelected)
 		{
+			if(animatedSong >= 0) listKick = curSelected > animatedSong ? 34 : -34;
 			animatedSong = curSelected;
 			selectedTime = 0;
 		}
@@ -938,6 +962,8 @@ class FreeplayState extends MusicBeatState
 			var icon:HealthIcon = iconArray[i];
 			icon.visible = icon.active = true;
 			item.alpha = icon.alpha = (i == curSelected) ? 1 : 0.6;
+
+			item.y += listKick; // a lista dá um empurrão na direção da seta
 
 			// a música escolhida desliza para a direita e o ícone pulsa
 			var pulse:Float = 1;

@@ -103,6 +103,10 @@ class BaseOptionsMenu extends MusicBeatSubstate
 
 		changeSelection();
 		reloadCheckboxes();
+
+		// entrada animada: as opções chegam deslizando
+		for (num => item in grpOptions.members)
+			item.x -= 500 + num * 120;
 	}
 
 	public function addOption(option:Option) {

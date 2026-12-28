@@ -146,6 +146,11 @@ class Song
 		_lastPath = Paths.json('$formattedFolder/$formattedSong');
 
 		#if MODS_ALLOWED
+		if(!FileSystem.exists(_lastPath))
+		{
+			var found:String = findChart(folder, formattedFolder, formattedSong);
+			if(found != null) _lastPath = found;
+		}
 		if(FileSystem.exists(_lastPath))
 			rawData = File.getContent(_lastPath);
 		else
@@ -155,9 +160,45 @@ class Song
 		return rawData != null ? parseJSON(rawData, jsonInput) : null;
 	}
 
+	#if MODS_ALLOWED
+	// procura o chart mesmo com maiúsculas/espaços diferentes; sem a dificuldade, usa o normal
+	static function findChart(folder:String, formattedFolder:String, formattedSong:String):String
+	{
+		for (name in [formattedFolder, folder])
+		{
+			var directory:String = Paths.modFolders('data/$name');
+			if(!FileSystem.exists(directory)) continue;
+
+			var base:String = null;
+			for (file in FileSystem.readDirectory(directory))
+			{
+				if(!file.toLowerCase().endsWith('.json')) continue;
+				var key:String = Paths.formatToSongPath(file.substr(0, file.length - 5));
+				if(key == formattedSong) return '$directory/$file';
+				if(key == formattedFolder && formattedSong.startsWith(formattedFolder)) base = '$directory/$file';
+			}
+			if(base != null) return base;
+		}
+		return null;
+	}
+	#end
+
 	public static function parseJSON(rawData:String, ?nameForError:String = null, ?convertTo:String = 'psych_v1'):SwagSong
 	{
-		var songJson:SwagSong = cast Json.parse(rawData);
+		// charts antigos às vezes têm lixo antes/depois do JSON ou vírgulas sobrando
+		var first:Int = rawData.indexOf('{');
+		var last:Int = rawData.lastIndexOf('}');
+		if(first >= 0 && last > first) rawData = rawData.substring(first, last + 1);
+
+		var songJson:SwagSong;
+		try
+		{
+			songJson = cast Json.parse(rawData);
+		}
+		catch(e:Dynamic)
+		{
+			songJson = cast tjson.TJSON.parse(rawData);
+		}
 		if(Reflect.hasField(songJson, 'song'))
 		{
 			var subSong:SwagSong = Reflect.field(songJson, 'song');

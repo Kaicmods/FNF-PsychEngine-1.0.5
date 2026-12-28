@@ -14,24 +14,26 @@ class GuideSubState extends MusicBeatSubstate
 	{
 		super();
 		pages = [
-		[Language.getPhrase('guide_title_0', 'FREEPLAY'),
-			Language.getPhrase('guide_body_0', 'TAB: search by song or mod name. Up/down chooses, ENTER goes, ESC closes.\n\nBar on the right: click and drag. The mouse wheel also works.\n\nCTRL: opens the modifiers (Mania, Opponent, Practice, Replay).')],
-		[Language.getPhrase('guide_title_1', '1K TO 9K AND OPPONENT'),
-			Language.getPhrase('guide_body_1', 'Freeplay > CTRL > Mania: pick 1 to 9 keys. Outside 4K the chart is rearranged.\n\nKeys: Options > Controls, press ALT to switch between 1K and 9K (outside 4K, keyboard only).\n\nColors: Options > Mania Colors.\n\nCTRL > Play as Opponent: play the opponent notes.')],
-		[Language.getPhrase('guide_title_2', 'PRACTICE'),
-			Language.getPhrase('guide_body_2', 'Turn on CTRL > Practice Mode.\n\nF6: loop start\nF7: loop end\nF8: clear loop\nF9 / F10: slower / faster\n\nThe screen shows the 10 seconds where you missed the most.')],
-		[Language.getPhrase('guide_title_3', 'REPLAYS'),
-			Language.getPhrase('guide_body_3', 'Just finish a song on the keyboard, from the beginning, without Practice, Botplay, Mirror or Random: the replay is saved by itself.\n\nTo watch: select the same song in freeplay and press F3.')],
-		[Language.getPhrase('guide_title_4', 'MODS'),
-			Language.getPhrase('guide_body_4', 'Mods menu: drag a folder or .zip onto the window to install. Press E to export the mod as ZIP (exports folder).\n\nV-Slice and Codename mods: put them in mods and open the mods menu or freeplay. .hxc / .hx scripts are not converted.\n\nThe scripts folder of other global mods does not run during songs.')],
-		[Language.getPhrase('guide_title_5', 'PERFORMANCE'),
-			Language.getPhrase('guide_body_5', 'Options > Graphics > Sprite Quality: 100%, 75% or 50%. Shrinks character and stage images with XML or static (Animate Atlas stays at 100%). Applies on the next song.\n\nOn the same screen you can turn off Shaders and turn on Low Quality.\n\nF5 in the pause menu: reloads the song.')],
-		[Language.getPhrase('guide_title_6', 'LOOKS AND EDITORS'),
-			Language.getPhrase('guide_body_6', 'Options > HUD Editor: drag health, score and time bar. RESET restores the default.\n\nOptions > Visuals > Screen Shake: turns off screen shake.\n\nStage Editor: drag objects with the mouse, ALT snaps to a grid, CTRL+Z undoes a drag and CTRL+D duplicates.')]
+			[Language.getPhrase('guide_title_0', 'FREEPLAY'),
+				Language.getPhrase('guide_body_0', 'TAB: opens the search. Type part of the song or mod name, choose with up/down and press ENTER.\nThe bar on the right: drag it with the mouse to move through the list fast.\nF4: jumps to a random song.\nHOME / END: first and last song.\nBottom left: approximate length and BPM of the selected song.')],
+			[Language.getPhrase('guide_title_1', 'FAVORITES AND FILTERS'),
+				Language.getPhrase('guide_body_1', 'F: marks the selected song as favorite (press again to remove).\n\nF1: changes the filter. It goes through ALL, FAVORITES, RECENT (the last 20 you played) and then each mod.')],
+			[Language.getPhrase('guide_title_2', '1K TO 9K'),
+				Language.getPhrase('guide_body_2', 'In freeplay press CTRL and change Mania to choose 1 to 9 keys. Outside 4K the chart is rearranged automatically.\n\nKeys: Options > Controls, press ALT to see each mode.\n\nColors: Options > Note Colors, press ALT to go from 4K to the other modes. Left/right picks the note, up/down the color, SHIFT + up/down adjusts the tone.')],
+			[Language.getPhrase('guide_title_3', 'CTRL: MODIFIERS AND PRACTICE'),
+				Language.getPhrase('guide_body_3', 'Play as Opponent: you play the opponent\'s notes.\nMirror Notes: left becomes right.\nRandom Notes: shuffles the lanes.\n\nPractice Mode: you don\'t die and can use F6 (loop start), F7 (loop end), F8 (clear) and F9/F10 (speed). The screen shows where you missed most.')],
+			[Language.getPhrase('guide_title_4', 'REPLAYS'),
+				Language.getPhrase('guide_body_4', 'Finish a song on the keyboard from the beginning (no Practice, Botplay, Mirror or Random) and the replay is saved.\n\nTo watch: select the same song and press F3.\n\nMP4: put ffmpeg.exe next to the game, turn on CTRL > Export MP4, use fullscreen and press F3. Don\'t pause. Videos go to replays/videos.')],
+			[Language.getPhrase('guide_title_5', 'MODS'),
+				Language.getPhrase('guide_body_5', 'Install: open the mods menu and drag a folder or .zip onto the window.\nE: exports the selected mod to the exports folder.\n\nV-Slice and Codename mods: songs, characters and stages are converted when you open the menus. Their .hxc/.hx scripts are not converted.\n\nGlobal mods don\'t run their scripts folder during other mods\' songs.')],
+			[Language.getPhrase('guide_title_6', 'PERFORMANCE'),
+				Language.getPhrase('guide_body_6', 'Options > Graphics:\nSprite Quality: smaller character and stage images use less memory (look blurrier).\nFramerate: up to 1000. It is a limit, your PC reaches what it can.\nShaders off and Low Quality on help weak PCs.\n\nF5 in the pause menu reloads the song.')],
+			[Language.getPhrase('guide_title_7', 'HUD, SCREEN AND EDITORS'),
+				Language.getPhrase('guide_body_7', 'Options > HUD Editor: drag the notes, health bar, score and time bar.\n\nOptions > Visuals: judgement counter, early/late indicator and screen shake.\n\nStage Editor: drag objects with the mouse, ALT snaps to a grid, CTRL+Z undoes, CTRL+D duplicates.')]
 		];
 		add(new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xFF15122B));
 		title = label(50, 44, 0xFFB7A8FF);
-		body = label(160, 28, 0xFFFFFFFF);
+		body = label(140, 23, 0xFFFFFFFF);
 		footer = label(FlxG.height - 60, 22, 0xFF9D93C9);
 		refresh();
 	}

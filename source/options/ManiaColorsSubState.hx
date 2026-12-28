@@ -6,7 +6,7 @@ import objects.StrumNote;
 // Cores das notas de 1K a 9K, uma por pista
 class ManiaColorsSubState extends MusicBeatSubstate
 {
-	var count:Int = 9;
+	var count:Int = 5; // ALT: 5..9, 1..3 e volta ao 4K
 	var selected:Int = 0;
 	var strums:FlxTypedGroup<StrumNote>;
 	var info:FlxText;
@@ -55,12 +55,20 @@ class ManiaColorsSubState extends MusicBeatSubstate
 			strum.alpha = i == selected ? 1 : 0.5;
 			strum.y = i == selected ? 220 : 250;
 		}
-		info.text = '${count}K - ${selected + 1}\n\n' + Language.getPhrase('mania_help', 'LEFT/RIGHT: note   UP/DOWN: color\nQ/E: number of keys   RESET: default   BACK: save');
+		info.text = '${count}K - ${selected + 1}\n\n' + Language.getPhrase('mania_help', 'LEFT/RIGHT: note   UP/DOWN: color   SHIFT+UP/DOWN: tone\nALT: next mode   RESET: default   BACK: return');
 	}
 
 	function changeColor(step:Int)
 	{
 		var current:Null<Int> = Mania.color(count, selected);
+		if(FlxG.keys.pressed.SHIFT) // ajuste fino do tom
+		{
+			var tone:FlxColor = current == null ? Mania.palette[0] : current;
+			tone.hue = (tone.hue + step * 10 + 360) % 360;
+			ClientPrefs.data.maniaColors.set('${count}_$selected', tone);
+			rebuild();
+			return;
+		}
 		var index:Int = current == null ? -1 : Mania.palette.indexOf(current);
 		index = FlxMath.wrap(index + step, 0, Mania.palette.length - 1);
 		ClientPrefs.data.maniaColors.set('${count}_$selected', Mania.palette[index]);
@@ -82,9 +90,15 @@ class ManiaColorsSubState extends MusicBeatSubstate
 		if(controls.UI_RIGHT_P) { selected = FlxMath.wrap(selected + 1, 0, count - 1); refresh(); }
 		if(controls.UI_UP_P) changeColor(1);
 		if(controls.UI_DOWN_P) changeColor(-1);
-		if(FlxG.keys.justPressed.Q || FlxG.keys.justPressed.E)
+		if(FlxG.keys.justPressed.ALT)
 		{
-			count = FlxMath.wrap(count + (FlxG.keys.justPressed.E ? 1 : -1), 1, 9);
+			count = count % 9 + 1;
+			if(count == 4)
+			{
+				ClientPrefs.saveSettings();
+				close();
+				return;
+			}
 			selected = 0;
 			rebuild();
 		}

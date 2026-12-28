@@ -98,6 +98,16 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
+		addOption(new Option('Judgement Counter',
+			"Shows how many Sicks, Goods, Bads, Shits and Misses you have.",
+			'judgementCounter',
+			BOOL));
+
+		addOption(new Option('Timing Indicator',
+			"Shows how early or late you hit each note, in milliseconds.",
+			'msIndicator',
+			BOOL));
+
 		var option:Option = new Option('Screen Shake',
 			"Uncheck this to stop the screen from shaking.",
 			'screenShake',
