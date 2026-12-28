@@ -291,6 +291,14 @@ class VSliceImporter
 					var target:Int = Std.int(num(simple ? value : Reflect.field(value, 'char'), 0));
 					var x:Float = simple ? 0 : num(value.x, 0);
 					var y:Float = simple ? 0 : num(value.y, 0);
+					// stage do jogo base: deixa o Psych mirar no personagem (as coordenadas são outras)
+					if(!stageInfo.custom)
+					{
+						if(target < 0 || target > 2 || targets[target] == null) continue;
+						focus.push({time: time, mustHit: target == 0});
+						ModImporter.addEvent(root, events, time, 'Focus Camera', ['boyfriend', 'dad', 'gf'][target], '');
+						continue;
+					}
 					if(target >= 0 && target <= 2)
 					{
 						if(targets[target] == null) continue;
@@ -329,10 +337,10 @@ class VSliceImporter
 
 		// câmera certa desde o começo e GF só quando existe
 		var lua:String = 'function onCreatePost()\n'
-			+ "  setProperty('isCameraOnForcedPos', true)\n"
+			+ (!stageInfo.custom ? '' : "  setProperty('isCameraOnForcedPos', true)\n"
 			+ '  setProperty(\'camFollow.x\', ${Math.round(first[0])})\n  setProperty(\'camFollow.y\', ${Math.round(first[1])})\n'
 			+ '  setProperty(\'camGame.scroll.x\', ${Math.round(first[0])} - screenWidth / 2)\n'
-			+ '  setProperty(\'camGame.scroll.y\', ${Math.round(first[1])} - screenHeight / 2)\n'
+			+ '  setProperty(\'camGame.scroll.y\', ${Math.round(first[1])} - screenHeight / 2)\n')
 			+ (hasGf ? '' : "  setProperty('gf.visible', false)\n") + 'end\n';
 		write('$root/data/$name/vslice-inicio.lua', lua);
 		if(FileSystem.exists('$root/data/$name/importado-sem-gf.lua'))
