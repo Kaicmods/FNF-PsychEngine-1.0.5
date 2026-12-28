@@ -821,6 +821,7 @@ class PlayState extends MusicBeatState
 			eventNotes.sort(sortByTime);
 		}
 
+		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.load(); #end
 		startCallback();
 		RecalculateRating(false, false);
 
@@ -1196,6 +1197,7 @@ class PlayState extends MusicBeatState
 			Conductor.songPosition = -Conductor.crochet * 5 + Conductor.offset;
 			setOnScripts('startedCountdown', true);
 			callOnScripts('onCountdownStarted');
+			#if HSCRIPT_ALLOWED psychlua.VSliceScripts.call('onCountdownStart', [{}]); #end
 
 			var swagCounter:Int = 0;
 			if (startOnTime > 0) {
@@ -1479,6 +1481,7 @@ class PlayState extends MusicBeatState
 		#end
 		setOnScripts('songLength', songLength);
 		callOnScripts('onSongStart');
+		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.call('onSongStart', [{}]); #end
 	}
 
 	private var noteTypes:Array<String> = [];
@@ -1934,6 +1937,7 @@ class PlayState extends MusicBeatState
 		}
 		else FlxG.camera.followLerp = 0;
 		callOnScripts('onUpdate', [elapsed]);
+		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.call('onUpdate', [{elapsed: elapsed}]); #end
 
 		super.update(elapsed);
 
@@ -2555,6 +2559,7 @@ class PlayState extends MusicBeatState
 
 		stagesFunc(function(stage:BaseStage) stage.eventCalled(eventName, value1, value2, flValue1, flValue2, strumTime));
 		callOnScripts('onEvent', [eventName, value1, value2, strumTime]);
+		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.event(eventName, value1); #end
 	}
 
 	public function moveCameraSection(?sec:Null<Int>):Void {
@@ -3475,6 +3480,7 @@ class PlayState extends MusicBeatState
 
 		NoteSplash.configs.clear();
 		instance = null;
+		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.destroy(); #end
 		super.destroy();
 	}
 
@@ -3490,6 +3496,7 @@ class PlayState extends MusicBeatState
 		lastStepHit = curStep;
 		setOnScripts('curStep', curStep);
 		callOnScripts('onStepHit');
+		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.call('onStepHit', [{step: curStep}]); #end
 	}
 
 	var lastBeatHit:Int = -1;
@@ -3517,6 +3524,7 @@ class PlayState extends MusicBeatState
 
 		setOnScripts('curBeat', curBeat);
 		callOnScripts('onBeatHit');
+		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.call('onBeatHit', [{beat: curBeat}]); #end
 	}
 
 	public function characterBopper(beat:Int):Void

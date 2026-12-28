@@ -97,6 +97,12 @@ class VSliceImporter
 		var chars:Dynamic = data.characters;
 		var list:Array<{z:Float, object:Dynamic}> = [];
 		var index:Int = 0;
+		var frontZ:Float = 0; // zIndex do personagem mais à frente
+		for (char in ['gf', 'dad', 'bf'])
+		{
+			var info:Dynamic = chars == null ? null : Reflect.field(chars, char);
+			if(info != null) frontZ = Math.max(frontZ, num(info.zIndex, 0));
+		}
 		for (prop in (data.props : Array<Dynamic>))
 		{
 			var asset:String = prop.assetPath;
@@ -108,20 +114,45 @@ class VSliceImporter
 			if(prop.animations != null)
 				for (anim in (prop.animations : Array<Dynamic>))
 					animations.push({anim: anim.name, name: anim.prefix, fps: Std.int(num(anim.frameRate, 24)),
+						animType: anim.animType == null ? 'framelabel' : anim.animType,
 						loop: anim.looped == true || num(prop.danceEvery, 0) > 0,
 						indices: anim.frameIndices == null ? [] : anim.frameIndices, offsets: point(anim.offsets, [0, 0])});
 
 			var scale:Array<Float> = Std.isOfType(prop.scale, Array) ? point(prop.scale, [1, 1])
 				: [num(prop.scale, 1), num(prop.scale, 1)];
+			// atlas é desenhado a partir do ponto de registro: compensa para usar o canto como o V-Slice
+			var x:Float = prop.position[0], y:Float = prop.position[1];
+			if(!square && animations.length > 0)
+			{
+				var idleName:String = animations[0].name;
+				for (anim in animations)
+					if(anim.anim == prop.startingAnimation) idleName = anim.name;
+				for (folder in ['$root/images', 'assets/shared/images'])
+				{
+					var box:Array<Float> = AtlasTools.bounds('$folder/$asset', idleName);
+					if(box == null) continue;
+					x -= box[0] * scale[0];
+					y -= box[1] * scale[1];
+					break;
+				}
+			}
 			var object:Dynamic = {
 				type: square ? 'square' : (animations.length > 0 ? 'animatedSprite' : 'sprite'),
 				name: (prop.name == null ? 'prop' : prop.name) + '_' + (index++),
-				x: prop.position[0], y: prop.position[1], image: square ? null : asset, scale: scale,
+				x: x, y: y, image: square ? null : asset, scale: scale,
 				scroll: point(prop.scroll, [1, 1]), alpha: num(prop.alpha, 1), angle: num(prop.angle, 0),
 				color: square ? asset.substr(1) : 'FFFFFF', filters: 3, flipX: prop.flipX == true, flipY: prop.flipY == true,
 				antialiasing: prop.isPixel != true, animations: animations,
 				firstAnimation: prop.startingAnimation != null ? prop.startingAnimation : (animations.length > 0 ? animations[0].anim : null)
 			};
+			// cobertura lisa na frente dos personagens (preta, vermelha...): no V-Slice quem mostra/esconde
+			// é um script .hxc, que o Psych não roda. Começa invisível (o Lua ainda pode mostrar).
+			if(num(prop.zIndex, 0) > frontZ && num(prop.alpha, 1) >= 0.9 && isCover(square, asset, scale, animations.length > 0))
+			{
+				object.alpha = 0;
+				object.vsCover = true; // um script .hxc pode voltar a mostrar
+				trace('VSlice: cobertura escondida no stage $id: ${object.name}');
+			}
 			list.push({z: num(prop.zIndex, 0), object: object});
 		}
 
@@ -141,6 +172,42 @@ class VSliceImporter
 			camera_speed: num(data.cameraSpeed, 1), objects: [for (item in list) item.object]
 		});
 		return {name: id, custom: true, data: data};
+	}
+
+	// imagem (ou quadrado) de uma cor só, opaca e do tamanho da tela
+	static function isCover(square:Bool, asset:String, scale:Array<Float>, animated:Bool):Bool
+	{
+		if(square) return Math.abs(scale[0]) >= 1000 && Math.abs(scale[1]) >= 600;
+		if(animated) return false;
+
+		for (folder in ['$root/images', 'assets/shared/images'])
+		{
+			if(!FileSystem.exists('$folder/$asset.png')) continue;
+
+			var bitmap:openfl.display.BitmapData = openfl.display.BitmapData.fromFile('$folder/$asset.png');
+			if(bitmap == null) return false;
+
+			var cover:Bool = bitmap.width * Math.abs(scale[0]) >= 1280 && bitmap.height * Math.abs(scale[1]) >= 720;
+			var first:Int = bitmap.getPixel32(0, 0);
+			// confere uma grade de 33x33 pontos
+			for (i in 0...33)
+			{
+				if(!cover) break;
+				for (j in 0...33)
+				{
+					var color:Int = bitmap.getPixel32(Std.int((bitmap.width - 1) * i / 32), Std.int((bitmap.height - 1) * j / 32));
+					if((color >>> 24) < 230 || Math.abs(((color >> 16) & 0xFF) - ((first >> 16) & 0xFF)) > 12
+						|| Math.abs(((color >> 8) & 0xFF) - ((first >> 8) & 0xFF)) > 12 || Math.abs((color & 0xFF) - (first & 0xFF)) > 12)
+					{
+						cover = false;
+						break;
+					}
+				}
+			}
+			bitmap.dispose();
+			return cover;
+		}
+		return false;
 	}
 
 	// ---------- personagens ----------
@@ -194,11 +261,18 @@ class VSliceImporter
 				idle = anim.prefix;
 			var offset:Array<Float> = point(anim.offsets, [0, 0]);
 			animations.push({anim: anim.name, name: anim.prefix, fps: Std.int(num(anim.frameRate, 24)), loop: anim.looped == true,
+				animType: anim.animType == null ? 'framelabel' : anim.animType,
 				indices: anim.frameIndices == null ? [] : anim.frameIndices, offsets: [offset[0] * scale, offset[1] * scale]});
 		}
 
-		var size:Array<Float> = frameSize(images[0], idle, ['$root/images', 'assets/shared/images']);
+		var box:Array<Float> = null;
+		for (folder in ['$root/images', 'assets/shared/images'])
+			if(box == null) box = AtlasTools.bounds('$folder/${images[0]}', idle);
+
+		var size:Array<Float> = box != null ? [box[2], box[3]] : frameSize(images[0], idle, ['$root/images', 'assets/shared/images']);
 		var position:Array<Float> = [-size[0] / 2 + global[0] * (1 + scale), -size[1] * (scale + 1) / 2 + global[1] * (1 + scale)];
+		if(box != null) // atlas: pés no centro de baixo, contando a partir do ponto de registro
+			position = [-(box[0] + box[2] / 2) * scale + global[0] * (1 + scale), -(box[1] + box[3]) * scale + global[1] * (1 + scale)];
 		var name:String = id;
 		if(!stageInfo.custom) // nos stages do Psych a posição é relativa ao ponto do Psych
 		{
@@ -270,6 +344,30 @@ class VSliceImporter
 		var hasGf:Bool = chars.girlfriend != null && chars.girlfriend != '';
 		var girlfriend = hasGf ? character(chars.girlfriend, 'gf', stageInfo) : null;
 		var targets:Array<Dynamic> = [player, opponent, girlfriend];
+
+		// scripts .hxc trocam para outros personagens do mod: converte todos e guarda os nomes
+		if(FileSystem.exists('$root/scripts') && FileSystem.exists('$root/data/characters'))
+		{
+			var names:Dynamic = {};
+			Reflect.setField(names, chars.player, player.name);
+			Reflect.setField(names, chars.opponent, opponent.name);
+			var dads:Array<String> = []; // quem os eventos colocam no lugar do oponente
+			for (event in ((chart.events == null ? [] : chart.events) : Array<Dynamic>))
+				if(event.v != null && Reflect.field(event.v, 'a') == 'dad') dads.push(Reflect.field(event.v, 'b'));
+
+			for (file in ModImporter.files('$root/data/characters'))
+			{
+				if(!StringTools.endsWith(file, '.json')) continue;
+				var other:String = ModImporter.baseName(file);
+				if(Reflect.hasField(names, other)) continue;
+				ModImporter.attempt(other, function()
+				{
+					var role:String = dads.indexOf(other) < 0 && other.indexOf('bf') >= 0 ? 'bf' : 'dad';
+					Reflect.setField(names, other, character(other, role, stageInfo).name);
+				});
+			}
+			write('$root/data/$name/vslice-characters.json', names);
+		}
 
 		var events:Array<Array<Dynamic>> = [];
 		var focus:Array<{time:Float, mustHit:Bool}> = [];

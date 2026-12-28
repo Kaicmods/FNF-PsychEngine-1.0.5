@@ -1,0 +1,293 @@
+package psychlua;
+
+#if HSCRIPT_ALLOWED
+import flixel.FlxBasic;
+import flixel.FlxSprite;
+import flixel.group.FlxGroup;
+import objects.Character;
+import states.PlayState;
+
+// Objetos com os nomes do V-Slice, ligados ao PlayState do Psych.
+
+@:keep
+class VSprite extends FlxSprite
+{
+	public var zIndex:Int = 0;
+}
+
+@:keep
+class VColor
+{
+	public static var BLACK:Int = 0xFF000000;
+	public static var WHITE:Int = 0xFFFFFFFF;
+	public static var RED:Int = 0xFFFF0000;
+	public static var GREEN:Int = 0xFF008000;
+	public static var BLUE:Int = 0xFF0000FF;
+	public static var TRANSPARENT:Int = 0;
+
+	public static function fromRGB(r:Int, g:Int, b:Int, a:Int = 255):Int
+		return (a << 24) | (r << 16) | (g << 8) | b;
+}
+
+@:keep
+class VConductor
+{
+	public function new() {}
+	public var songPosition(get, never):Float;
+	public var bpm(get, never):Float;
+	function get_songPosition() return backend.Conductor.songPosition;
+	function get_bpm() return backend.Conductor.bpm;
+}
+
+@:keep
+class VPlayState
+{
+	var play:PlayState;
+	var added:Array<VSprite> = [];
+
+	public var currentSong:Dynamic;
+	public var currentStage:VStage;
+	public var healthBar:VHealthBar;
+	public var healthBarBG:Dynamic = null;
+	public var opponentStrumline:VStrumline;
+	public var playerStrumline:VStrumline;
+
+	public var camGame(get, never):flixel.FlxCamera;
+	public var camHUD(get, never):flixel.FlxCamera;
+	public var camCutscene(get, never):flixel.FlxCamera;
+	public var iconP1(get, never):Dynamic;
+	public var iconP2(get, never):Dynamic;
+	public var scoreText(get, never):Dynamic;
+	public var health(get, set):Float;
+	public var cameraBopMultiplier(get, set):Float;
+
+	public function new(play:PlayState, song:String)
+	{
+		this.play = play;
+		currentSong = {id: song};
+		currentStage = new VStage(this, play);
+		healthBar = new VHealthBar(play);
+		opponentStrumline = new VStrumline(play.opponentStrums);
+		playerStrumline = new VStrumline(play.playerStrums);
+	}
+
+	function get_camGame() return play.camGame;
+	function get_camHUD() return play.camHUD;
+	function get_camCutscene() return play.camOther;
+	function get_iconP1():Dynamic return play.iconP1;
+	function get_iconP2():Dynamic return play.iconP2;
+	function get_scoreText():Dynamic return play.scoreTxt;
+	function get_health() return play.health;
+	function set_health(value:Float) return play.health = value;
+	function get_cameraBopMultiplier() return 1.0;
+	function set_cameraBopMultiplier(value:Float)
+	{
+		flixel.FlxG.camera.zoom += value - 1;
+		return value;
+	}
+
+	public function add(sprite:VSprite):VSprite
+	{
+		added.push(sprite);
+		place(sprite);
+		return sprite;
+	}
+
+	public function remove(sprite:VSprite, ?splice:Bool)
+	{
+		added.remove(sprite);
+		return play.remove(sprite, true);
+	}
+
+	// zIndex negativo fica atrás das notas e da barra de vida
+	function place(sprite:VSprite)
+	{
+		var at:Int = play.members.length;
+		if(sprite.zIndex < 0)
+			for (group in ([play.uiGroup, play.noteGroup, play.comboGroup] : Array<FlxBasic>))
+			{
+				var index:Int = play.members.indexOf(group);
+				if(index >= 0 && index < at) at = index;
+			}
+		play.insert(at, sprite);
+	}
+
+	public function refresh()
+	{
+		for (sprite in added) play.remove(sprite, true);
+		added.sort(function(a, b) return a.zIndex - b.zIndex);
+		for (sprite in added) place(sprite);
+	}
+
+	public function covers():Array<FlxSprite>
+	{
+		var list:Array<FlxSprite> = [];
+		var file = backend.StageData.getStageFile(PlayState.curStage);
+		if(file == null || file.objects == null) return list;
+		for (data in (file.objects : Array<Dynamic>))
+			if(data.vsCover == true && play.variables.exists(data.name))
+				list.push(cast play.variables.get(data.name));
+		return list;
+	}
+}
+
+@:keep
+class VStage
+{
+	var game:VPlayState;
+	var play:PlayState;
+
+	public function new(game:VPlayState, play:PlayState)
+	{
+		this.game = game;
+		this.play = play;
+	}
+
+	// o conversor salva os objetos como nome_numero
+	public function getNamedProp(name:String):Dynamic
+	{
+		if(play.variables.exists(name)) return play.variables.get(name);
+		var pattern:EReg = new EReg('^' + EReg.escape(name) + '_[0-9]+$', '');
+		for (key => value in play.variables)
+			if(pattern.match(key)) return value;
+		return null;
+	}
+
+	public function getDad() return new VCharacter(game, null, null, 'dad');
+	public function getBoyfriend() return new VCharacter(game, null, null, 'bf');
+	public function getGirlfriend() return play.gf == null ? null : new VCharacter(game, null, null, 'gf');
+
+	public function addCharacter(character:VCharacter, type:String)
+	{
+		if(character == null || (type == 'gf' && play.gf == null)) return;
+		play.triggerEvent('Change Character', type == 'bf' ? 'bf' : type, character.psychName, backend.Conductor.songPosition);
+		character.role = type;
+		var real:Character = character.sprite;
+		if(real != null) real.visible = true;
+	}
+
+	// a troca é feita pelo addCharacter; não há o que remover antes
+	public function remove(object:Dynamic, ?splice:Bool)
+	{
+		if(Std.isOfType(object, VSprite)) game.remove(object);
+	}
+
+	public function refresh() {}
+}
+
+// personagem do palco (role) ou um que ainda vai entrar (psychName)
+@:keep
+class VCharacter
+{
+	var game:VPlayState;
+	public var role:String;
+	public var psychName:String;
+	var id:String;
+
+	public var characterId(get, never):String;
+	public var visible(get, set):Bool;
+	public var color(get, set):Int;
+	public var alpha(get, set):Float;
+	public var x(get, set):Float;
+	public var y(get, set):Float;
+	public var sprite(get, never):Character;
+
+	public function new(game:VPlayState, id:String, psychName:String, ?role:String)
+	{
+		this.game = game;
+		this.id = id;
+		this.psychName = psychName;
+		this.role = role;
+	}
+
+	function get_sprite():Character
+	{
+		var play:PlayState = PlayState.instance;
+		return switch(role)
+		{
+			case 'bf': play.boyfriend;
+			case 'dad': play.dad;
+			case 'gf': play.gf;
+			default: null;
+		}
+	}
+
+	function get_characterId() return sprite == null ? id : VSliceScripts.characterId(sprite.curCharacter);
+	function get_visible() return sprite != null && sprite.visible;
+	function set_visible(value:Bool)
+	{
+		if(sprite != null) sprite.visible = value;
+		return value;
+	}
+	function get_color():Int return sprite == null ? 0xFFFFFFFF : sprite.color;
+	function set_color(value:Int)
+	{
+		if(sprite != null) sprite.color = value;
+		return value;
+	}
+	function get_alpha() return sprite == null ? 1 : sprite.alpha;
+	function set_alpha(value:Float)
+	{
+		if(sprite != null) sprite.alpha = value;
+		return value;
+	}
+	function get_x() return sprite == null ? 0 : sprite.x;
+	function set_x(value:Float)
+	{
+		if(sprite != null) sprite.x = value;
+		return value;
+	}
+	function get_y() return sprite == null ? 0 : sprite.y;
+	function set_y(value:Float)
+	{
+		if(sprite != null) sprite.y = value;
+		return value;
+	}
+
+	public function playAnimation(name:String, ?restart:Bool, ?ignoreOther:Bool)
+	{
+		if(sprite == null || !sprite.hasAnimation(name)) return;
+		sprite.playAnim(name, restart == true);
+		sprite.specialAnim = ignoreOther == true;
+	}
+
+	public function set_characterType(type:String) {}
+	public function initHealthIcon(isOpponent:Bool) {}
+	public function destroy() {}
+}
+
+@:keep
+class VHealthBar
+{
+	var play:PlayState;
+	public function new(play:PlayState) this.play = play;
+
+	public var visible(get, set):Bool;
+	public var alpha(get, set):Float;
+	function get_visible() return play.healthBar.visible;
+	function set_visible(value:Bool) return play.healthBar.visible = value;
+	function get_alpha() return play.healthBar.alpha;
+	function set_alpha(value:Float) return play.healthBar.alpha = value;
+
+	public function createFilledBar(left:Int, right:Int) play.healthBar.setColors(left, right);
+	public function updateBar() {}
+}
+
+@:keep
+class VStrumline
+{
+	var strums:FlxTypedGroup<objects.StrumNote>;
+	public function new(strums:FlxTypedGroup<objects.StrumNote>) this.strums = strums;
+
+	public var alpha(get, set):Float;
+	public var visible(get, set):Bool;
+	function get_alpha() return strums.length > 0 ? strums.members[0].alpha : 1;
+	function set_alpha(value:Float)
+	{
+		for (strum in strums.members) strum.alpha = value;
+		return value;
+	}
+	function get_visible() return strums.visible;
+	function set_visible(value:Bool) return strums.visible = value;
+}
+#end

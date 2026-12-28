@@ -149,6 +149,17 @@ class StageData {
 				case 'square', 'sprite', 'animatedSprite':
 					if(!ignoreFilters && !validateVisibility(data.filters)) continue;
 
+					#if flxanimate
+					if(!ignoreFilters && data.type == 'animatedSprite' && isAtlas(data.image))
+					{
+						var atlas:FlxAnimate = atlasSprite(data);
+						atlas.ID = num;
+						if (group != null) group.add(atlas);
+						addedObjects.set(data.name, atlas);
+						continue;
+					}
+					#end
+
 					var spr:ModchartSprite = new ModchartSprite(data.x, data.y);
 					spr.ID = num;
 					if(data.type != 'square')
@@ -213,6 +224,50 @@ class StageData {
 		}
 		return addedObjects;
 	}
+
+	#if flxanimate
+	static function isAtlas(image:String):Bool
+	{
+		var path:String = Paths.getPath('images/$image/Animation.json', TEXT);
+		return #if MODS_ALLOWED sys.FileSystem.exists(path) || #end openfl.utils.Assets.exists(path);
+	}
+
+	static function atlasSprite(data:Dynamic):FlxAnimate
+	{
+		var spr:FlxAnimate = new FlxAnimate(data.x, data.y);
+		spr.showPivot = false;
+		try
+		{
+			Paths.loadAnimateAtlas(spr, data.image);
+
+			var anims:Array<objects.Character.AnimArray> = data.animations == null ? [] : cast data.animations;
+			var first:objects.Character.AnimArray = null;
+			for (anim in anims)
+			{
+				backend.AtlasTools.addAnim(spr, anim.anim, anim.name, anim.indices, anim.fps, anim.loop, anim.animType);
+				if(first == null || data.firstAnimation == anim.anim) first = anim;
+			}
+			if(first != null)
+			{
+				spr.anim.play(first.anim, true);
+				if(first.offsets != null) spr.offset.set(first.offsets[0], first.offsets[1]);
+			}
+		}
+		catch(e:haxe.Exception)
+			FlxG.log.warn('Could not load stage atlas ${data.image}: $e');
+
+		spr.origin.set(0, 0);
+		if(data.scale != null) spr.scale.set(data.scale[0], data.scale[1]);
+		if(data.scroll != null) spr.scrollFactor.set(data.scroll[0], data.scroll[1]);
+		if(data.color != null) spr.color = CoolUtil.colorFromString(data.color);
+		if(data.alpha != null) spr.alpha = data.alpha;
+		if(data.angle != null) spr.angle = data.angle;
+		spr.flipX = data.flipX == true;
+		spr.flipY = data.flipY == true;
+		spr.antialiasing = ClientPrefs.data.antialiasing && data.antialiasing != false;
+		return spr;
+	}
+	#end
 
 	public static function validateVisibility(filters:LoadFilters)
 	{

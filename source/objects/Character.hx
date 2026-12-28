@@ -30,6 +30,7 @@ typedef CharacterFile = {
 }
 
 typedef AnimArray = {
+	@:optional var animType:String; // texture atlas: 'framelabel' ou 'symbol'
 	var anim:String;
 	var name:String;
 	var fps:Int;
@@ -219,10 +220,7 @@ class Character extends ScaledSprite
 				#if flxanimate
 				else
 				{
-					if(animIndices != null && animIndices.length > 0)
-						atlas.anim.addBySymbolIndices(animAnim, animName, animIndices, animFps, animLoop);
-					else
-						atlas.anim.addBySymbol(animAnim, animName, animFps, animLoop);
+					backend.AtlasTools.addAnim(atlas, animAnim, animName, animIndices, animFps, animLoop, anim.animType);
 				}
 				#end
 
