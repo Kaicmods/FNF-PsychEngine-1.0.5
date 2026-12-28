@@ -117,6 +117,7 @@ class PlayState extends MusicBeatState
 	}
 
 	// replay
+	public static var watchFile:String = null;
 	public static var watchRequest:Bool = false; // ligado pelo F3 no freeplay
 	var replayFile:String;
 	var recorded:Array<Array<Float>> = [];
@@ -346,7 +347,7 @@ class PlayState extends MusicBeatState
 		replayFile = backend.Replay.path(Song.loadedSongName, storyDifficulty, Mania.keys, opponentPlay);
 		var shuffled:Bool = ClientPrefs.getGameplaySetting('mirrornotes') == true || ClientPrefs.getGameplaySetting('randomnotes') == true;
 		if(watchRequest && !chartingMode && !shuffled)
-			watching = backend.Replay.load(replayFile);
+			watching = backend.Replay.load(watchFile);
 
 		if(trainSong != replayFile)
 		{
@@ -2700,8 +2701,8 @@ class PlayState extends MusicBeatState
 				lastResult = result.join('\n');
 			}
 			if(watching == null && ClientPrefs.getGameplaySetting('mirrornotes') != true
-				&& ClientPrefs.getGameplaySetting('randomnotes') != true && fromStart && !cpuControlled && !practiceMode && !controls.controllerMode)
-				backend.Replay.save(replayFile, recorded);
+				&& ClientPrefs.getGameplaySetting('randomnotes') != true && fromStart && ClientPrefs.data.autoReplay && !cpuControlled && !practiceMode && !controls.controllerMode)
+				backend.Replay.save(replayFile, recorded, songScore, CoolUtil.floorDecimal(percent * 100, 2));
 			#end
 			playbackRate = 1;
 

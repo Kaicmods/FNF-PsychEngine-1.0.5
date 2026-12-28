@@ -353,3 +353,8 @@ mania_help: "ESQUERDA/DIREITA: nota   CIMA/BAIXO: cor   SHIFT+CIMA/BAIXO: tom\nA
 setting_export_mp4: "Exportar MP4"
 guide_footer: "ESQUERDA / DIREITA: página {1} de {2}     ESC: voltar"
 lib_best: "MELHOR"
+color_keys_help: "Q: nota anterior   E: próxima nota   ALT: número de teclas"
+setting_launch_in_fullscreen: "Abrir em Tela Cheia"
+description_launch_in_fullscreen: "O jogo abre em tela cheia."
+setting_auto-save_replays: "Salvar Replays Automaticamente"
+description_auto-save_replays: "Salva um replay toda vez que você termina uma música."

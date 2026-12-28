@@ -14,6 +14,9 @@ import states.TitleState;
 	public var showFPS:Bool = true;
 	public var flashing:Bool = true;
 	public var screenShake:Bool = true;
+	public var maniaRGB:Map<String, Array<FlxColor>> = [];
+	public var launchFullscreen:Bool = false;
+	public var autoReplay:Bool = true;
 	public var judgementCounter:Bool = true;
 	public var msIndicator:Bool = true;
 	public var favorites:Array<String> = [];
@@ -224,6 +227,8 @@ class ClientPrefs {
 		FlxG.log.add("Settings saved!");
 	}
 
+	static var startedUp:Bool = false;
+
 	public static function loadPrefs() {
 		#if ACHIEVEMENTS_ALLOWED Achievements.load(); #end
 
@@ -288,6 +293,11 @@ class ClientPrefs {
 			}
 			reloadVolumeKeys();
 		}
+
+		#if desktop
+		if(!startedUp && data.launchFullscreen) FlxG.fullscreen = true;
+		startedUp = true;
+		#end
 	}
 
 	inline public static function getGameplaySetting(name:String, defaultValue:Dynamic = null, ?customDefaultValue:Bool = false):Dynamic

@@ -108,6 +108,20 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 			'msIndicator',
 			BOOL));
 
+		#if desktop
+		var fullscreen:Option = new Option('Launch in Fullscreen',
+			"The game opens in fullscreen.",
+			'launchFullscreen',
+			BOOL);
+		fullscreen.onChange = function() FlxG.fullscreen = ClientPrefs.data.launchFullscreen;
+		addOption(fullscreen);
+		#end
+
+		addOption(new Option('Auto-save Replays',
+			"Saves a replay every time you finish a song.",
+			'autoReplay',
+			BOOL));
+
 		var option:Option = new Option('Screen Shake',
 			"Uncheck this to stop the screen from shaking.",
 			'screenShake',

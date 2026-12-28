@@ -288,3 +288,8 @@ description_rating_offset: "Cambia qué tan antes o después hay que pulsar para
 description_safe_frames: "Margen para acertar antes o después."
 guide_footer: "IZQUIERDA / DERECHA: página {1} de {2}     ESC: volver"
 lib_best: "MEJOR"
+color_keys_help: "Q: nota anterior   E: nota siguiente   ALT: número de teclas"
+setting_launch_in_fullscreen: "Abrir en Pantalla Completa"
+description_launch_in_fullscreen: "El juego abre en pantalla completa."
+setting_auto-save_replays: "Guardar Replays Automáticamente"
+description_auto-save_replays: "Guarda un replay cada vez que terminas una canción."

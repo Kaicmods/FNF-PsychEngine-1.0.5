@@ -19,6 +19,29 @@ class NotesColorSubState extends MusicBeatSubstate
 	var curSelectedMode:Int = 0;
 	var curSelectedNote:Int = 0;
 	var onPixel:Bool = false;
+	var keys:Int = 4; // ALT troca: 4..9, 1..3
+	var keysText:FlxText;
+
+	// direção (sprite) da pista quando há "keys" teclas
+	function dirOf(lane:Int):Int
+	{
+		var previous:Int = backend.Mania.keys;
+		backend.Mania.keys = keys;
+		var result:Int = backend.Mania.dir(lane);
+		backend.Mania.keys = previous;
+		return result;
+	}
+
+	function defaultColor(lane:Int, part:Int):FlxColor
+	{
+		if(keys == 4) return !onPixel ? ClientPrefs.defaultData.arrowRGB[lane][part] : ClientPrefs.defaultData.arrowRGBPixel[lane][part];
+		return backend.Mania.defaultRGB(keys, lane, dirOf(lane))[part];
+	}
+
+	function updateKeysText()
+	{
+		keysText.text = 'NOTES ${keys}K\n' + Language.getPhrase('color_keys_help', 'Q: previous note   E: next note   ALT: number of keys');
+	}
 	var dataArray:Array<Array<FlxColor>>;
 
 	var hexTypeLine:FlxSprite;
@@ -145,6 +168,11 @@ class NotesColorSubState extends MusicBeatSubstate
 		updateNotes(true);
 		FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
 
+		keysText = new FlxText(130, 8, 580, '', 18);
+		keysText.setFormat(Paths.font("vcr.ttf"), 18, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(keysText);
+		updateKeysText();
+
 		var tipX = 20;
 		var tipY = 660;
 		var tip:FlxText = new FlxText(tipX, tipY, 0, Language.getPhrase('note_colors_tip', 'Press RESET to Reset the selected Note Part.'), 16);
@@ -184,10 +212,14 @@ class NotesColorSubState extends MusicBeatSubstate
 		NUMPADSEVEN => '7', NUMPADEIGHT => '8', NUMPADNINE => '9', A => 'A', B => 'B', C => 'C', D => 'D', E => 'E', F => 'F'];
 
 	override function update(elapsed:Float) {
-		if(FlxG.keys.justPressed.ALT) // ALT: cores de 1K a 9K
+		if(FlxG.keys.justPressed.ALT && hexTypeNum < 0) // ALT: 1K a 9K
 		{
-			FlxG.sound.play(Paths.sound('scrollMenu'));
-			openSubState(new ManiaColorsSubState());
+			keys = keys % 9 + 1;
+			curSelectedNote = 0;
+			spawnNotes();
+			updateNotes(true);
+			updateKeysText();
+			FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
 			return;
 		}
 		if (controls.BACK) {
@@ -311,6 +343,12 @@ class NotesColorSubState extends MusicBeatSubstate
 			{
 				if(controls.UI_LEFT_P) add = -1;
 				else if(controls.UI_RIGHT_P) add = 1;
+			}
+			// Q / E: nota anterior / próxima
+			if(FlxG.keys.justPressed.Q || FlxG.keys.justPressed.E)
+			{
+				onModeColumn = false;
+				changeSelectionNote(FlxG.keys.justPressed.E ? 1 : -1);
 			}
 
 			if(analogY == 0 && !changedToController && (controls.UI_UP_P || controls.UI_DOWN_P))
@@ -480,8 +518,7 @@ class NotesColorSubState extends MusicBeatSubstate
 				for (i in 0...3)
 				{
 					var strumRGB:RGBShaderReference = myNotes.members[curSelectedNote].rgbShader;
-					var color:FlxColor = !onPixel ? ClientPrefs.defaultData.arrowRGB[curSelectedNote][i] :
-													ClientPrefs.defaultData.arrowRGBPixel[curSelectedNote][i];
+					var color:FlxColor = defaultColor(curSelectedNote, i);
 					switch(i)
 					{
 						case 0:
@@ -494,7 +531,7 @@ class NotesColorSubState extends MusicBeatSubstate
 					dataArray[curSelectedNote][i] = color;
 				}
 			}
-			setShaderColor(!onPixel ? ClientPrefs.defaultData.arrowRGB[curSelectedNote][curSelectedMode] : ClientPrefs.defaultData.arrowRGBPixel[curSelectedNote][curSelectedMode]);
+			setShaderColor(defaultColor(curSelectedNote, curSelectedMode));
 			FlxG.sound.play(Paths.sound('cancelMenu'), 0.6);
 			updateColors();
 		}
@@ -584,6 +621,8 @@ class NotesColorSubState extends MusicBeatSubstate
 	public function spawnNotes()
 	{
 		dataArray = !onPixel ? ClientPrefs.data.arrowRGB : ClientPrefs.data.arrowRGBPixel;
+		if(keys != 4) // cada pista tem as próprias cores
+			dataArray = [for (lane in 0...keys) backend.Mania.colorsFor(keys, lane, dirOf(lane))];
 		if (onPixel) PlayState.stageUI = "pixel";
 
 		// clear groups
@@ -635,12 +674,22 @@ class NotesColorSubState extends MusicBeatSubstate
 		}
 
 		Note.globalRgbShaders = [];
+		if(keys != 4)
+			for (i in 0...keys)
+			{
+				var palette = new shaders.RGBPalette();
+				palette.r = dataArray[i][0];
+				palette.g = dataArray[i][1];
+				palette.b = dataArray[i][2];
+				Note.globalRgbShaders[i] = palette;
+			}
 		for (i in 0...dataArray.length)
 		{
-			Note.initializeGlobalRGBShader(i);
-			var newNote:StrumNote = new StrumNote(150 + (480 / dataArray.length * i), 200, i, 0);
+			if(keys == 4) Note.initializeGlobalRGBShader(i);
+			var newNote:StrumNote = new StrumNote(150 + (480 / dataArray.length * i), 200, keys == 4 ? i : dirOf(i), 0);
+			if(keys != 4) newNote.rgbShader.useShared(Note.globalRgbShaders[i]);
 			newNote.useRGBShader = true;
-			newNote.setGraphicSize(102);
+			newNote.setGraphicSize(Std.int(Math.min(102, 480 / dataArray.length * 0.95)));
 			newNote.updateHitbox();
 			newNote.ID = i;
 			myNotes.add(newNote);
@@ -674,7 +723,7 @@ class NotesColorSubState extends MusicBeatSubstate
 			if(note.animation.curAnim == null || note.animation.curAnim.name != newAnim) note.playAnim(newAnim, true);
 			if(instant) note.animation.curAnim.finish();
 		}
-		bigNote.animation.play('note$curSelectedNote', true);
+		bigNote.animation.play('note' + (keys == 4 ? curSelectedNote : dirOf(curSelectedNote)), true);
 		updateColors();
 	}
 

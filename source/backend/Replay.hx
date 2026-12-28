@@ -14,13 +14,43 @@ class Replay
 		return 'replays/${Mods.currentModDirectory}_$name.json';
 	}
 
-	public static function save(file:String, events:Array<Array<Float>>)
+	// replays desta música, do mais novo ao mais antigo
+	public static function list(base:String):Array<String>
+	{
+		var result:Array<String> = [];
+		#if sys
+		if(!FileSystem.exists('replays')) return result;
+		var name:String = base.substr('replays/'.length, base.length - 'replays/.json'.length);
+		for (file in FileSystem.readDirectory('replays'))
+			if(file == '$name.json' || StringTools.startsWith(file, name + '__')) result.push('replays/$file');
+		result.sort(function(a, b) return Reflect.compare(b, a));
+		#end
+		return result;
+	}
+
+	public static function describe(file:String):String
+	{
+		#if sys
+		try
+		{
+			var data:Dynamic = haxe.Json.parse(File.getContent(file));
+			if(!Std.isOfType(data, Array)) return '${data.date}   ${data.score}   ${data.accuracy}%';
+		}
+		catch(e:Dynamic) {}
+		#end
+		return 'Replay';
+	}
+
+	public static function save(base:String, events:Array<Array<Float>>, score:Int, accuracy:Float)
 	{
 		#if sys
 		try
 		{
 			if(!FileSystem.exists('replays')) FileSystem.createDirectory('replays');
-			File.saveContent(file, haxe.Json.stringify(events));
+			var now:Date = Date.now();
+			var file:String = base.substr(0, base.length - 5) + '__' + DateTools.format(now, '%Y%m%d%H%M%S') + '.json';
+			File.saveContent(file, haxe.Json.stringify({events: events, score: score, accuracy: accuracy,
+				date: DateTools.format(now, '%d/%m/%Y %H:%M')}));
 		}
 		catch(e:Dynamic)
 			trace('Replay: $e');
@@ -32,7 +62,11 @@ class Replay
 		#if sys
 		try
 		{
-			if(FileSystem.exists(file)) return haxe.Json.parse(File.getContent(file));
+			if(FileSystem.exists(file))
+			{
+				var data:Dynamic = haxe.Json.parse(File.getContent(file));
+				return Std.isOfType(data, Array) ? data : data.events;
+			}
 		}
 		catch(e:Dynamic)
 		{

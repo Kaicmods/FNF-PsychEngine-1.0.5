@@ -22,6 +22,14 @@ class ModImporter
 			if(!FileSystem.isDirectory(root) || done.exists(mod)) continue;
 			done.set(mod, true);
 
+			// V-Slice tem um conversor próprio
+			if(VSliceImporter.isVSlice(root))
+			{
+				attempt(mod, function() pack(root, mod));
+				attempt(mod, function() VSliceImporter.run(root, mod));
+				continue;
+			}
+
 			// personagens e stages primeiro
 			for (file in files('$root/data/characters'))
 				attempt(file, function()

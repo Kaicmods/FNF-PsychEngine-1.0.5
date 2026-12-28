@@ -45,6 +45,16 @@ class Mania
 
 	public static function paint(target:shaders.RGBPalette.RGBShaderReference, lane:Int)
 	{
+		if(keys != 4 && ClientPrefs.data.maniaRGB.exists('${keys}_$lane'))
+		{
+			var parts:Array<flixel.util.FlxColor> = ClientPrefs.data.maniaRGB.get('${keys}_$lane');
+			var custom = new shaders.RGBPalette();
+			custom.r = parts[0];
+			custom.g = parts[1];
+			custom.b = parts[2];
+			target.useShared(custom);
+			return;
+		}
 		var value:Null<Int> = color(keys, lane);
 		if(value == null) return;
 
@@ -68,6 +78,23 @@ class Mania
 		var order:Array<Int> = [for (i in 0...keys) mirror ? keys - 1 - i : i];
 		if(random) FlxG.random.shuffle(order);
 		return order;
+	}
+
+	// cores completas (3 partes) de cada pista, editadas em Note Colors
+	public static function defaultRGB(count:Int, lane:Int, direction:Int):Array<flixel.util.FlxColor>
+	{
+		var base:Array<flixel.util.FlxColor> = ClientPrefs.defaultData.arrowRGB[direction];
+		if(count <= 4) return base.copy();
+		var main:flixel.util.FlxColor = palette[lane];
+		return [main, 0xFFFFFFFF, main.getDarkened(0.55)];
+	}
+
+	public static function colorsFor(count:Int, lane:Int, direction:Int):Array<flixel.util.FlxColor>
+	{
+		var key:String = '${count}_$lane';
+		if(!ClientPrefs.data.maniaRGB.exists(key))
+			ClientPrefs.data.maniaRGB.set(key, defaultRGB(count, lane, direction));
+		return ClientPrefs.data.maniaRGB.get(key);
 	}
 
 	// estado do rechart

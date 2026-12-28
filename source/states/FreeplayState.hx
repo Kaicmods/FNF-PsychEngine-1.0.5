@@ -280,6 +280,12 @@ class FreeplayState extends MusicBeatState
 			super.update(elapsed);
 			return;
 		}
+		if(updateReplayList())
+		{
+			updateTexts(elapsed);
+			super.update(elapsed);
+			return;
+		}
 		if(updateLibrary(elapsed)) return;
 		if(FlxG.keys.justPressed.F4 && !player.playingMusic && songs.length > 1) // música aleatória
 			changeSelection((FlxG.random.int(1, songs.length - 1)), true);
@@ -474,7 +480,7 @@ class FreeplayState extends MusicBeatState
 				player.pauseOrResume(!player.playing);
 			}
 		}
-		else if ((controls.ACCEPT || (FlxG.keys.justPressed.F3 && hasReplay())) && !player.playingMusic)
+		else if ((controls.ACCEPT || replayChosen) && !player.playingMusic)
 		{
 			persistentUpdate = false;
 			var songLowercase:String = Paths.formatToSongPath(songs[curSelected].songName);
@@ -513,7 +519,7 @@ class FreeplayState extends MusicBeatState
 				trace('CHANGED MOD DIRECTORY, RELOADING STUFF');
 				Paths.freeGraphicsFromMemory();
 			}
-			PlayState.watchRequest = FlxG.keys.justPressed.F3;
+			PlayState.watchRequest = replayChosen;
 			backend.FreeplayLibrary.played(songs[curSelected]);
 			playStartAnimation(function()
 			{
@@ -853,6 +859,76 @@ class FreeplayState extends MusicBeatState
 		FlxTween.tween(panel, {alpha: 0}, 0.6, {startDelay: 6});
 	}
 
+	// F3: lista dos replays salvos da música escolhida
+	var replayList:Array<String> = null;
+	var replayIndex:Int = 0;
+	var replayPanel:FlxText;
+	var replayChosen:Bool = false;
+
+	function replayBase():String
+	{
+		var previous:String = Mods.currentModDirectory;
+		Mods.currentModDirectory = songs[curSelected].folder;
+		var file:String = backend.Replay.path(Paths.formatToSongPath(songs[curSelected].songName), curDifficulty,
+			Std.int(ClientPrefs.getGameplaySetting('mania')), ClientPrefs.getGameplaySetting('opponentplay') == true);
+		Mods.currentModDirectory = previous;
+		return file;
+	}
+
+	// devolve true enquanto a lista estiver aberta
+	function updateReplayList():Bool
+	{
+		replayChosen = false;
+		if(replayList == null)
+		{
+			if(!FlxG.keys.justPressed.F3 || player.playingMusic) return false;
+			var found:Array<String> = backend.Replay.list(replayBase());
+			if(found.length == 0) return false;
+			replayList = found;
+			replayIndex = 0;
+			if(replayPanel == null)
+			{
+				replayPanel = new FlxText(240, 110, 800, '', 26);
+				replayPanel.setFormat(Paths.font('vcr.ttf'), 26, FlxColor.WHITE, CENTER);
+				replayPanel.setBorderStyle(OUTLINE, FlxColor.BLACK, 4);
+				replayPanel.scrollFactor.set();
+				add(replayPanel);
+			}
+			replayPanel.visible = true;
+			drawReplayList();
+			return true;
+		}
+
+		if(controls.BACK)
+		{
+			replayList = null;
+			replayPanel.visible = false;
+		}
+		else if(controls.ACCEPT)
+		{
+			PlayState.watchFile = replayList[replayIndex];
+			replayList = null;
+			replayPanel.visible = false;
+			replayChosen = true;
+			return false; // segue para começar a música
+		}
+		else if(controls.UI_UP_P || controls.UI_DOWN_P)
+		{
+			replayIndex = FlxMath.wrap(replayIndex + (controls.UI_DOWN_P ? 1 : -1), 0, replayList.length - 1);
+			drawReplayList();
+		}
+		return true;
+	}
+
+	function drawReplayList()
+	{
+		var text:String = 'REPLAYS (' + replayList.length + ')\n\n';
+		var start:Int = Std.int(Math.max(0, replayIndex - 5));
+		for (i in start...Std.int(Math.min(replayList.length, start + 11)))
+			text += (i == replayIndex ? '> ' : '  ') + backend.Replay.describe(replayList[i]) + '\n';
+		replayPanel.text = text;
+	}
+
 	// existe replay desta música, dificuldade e modo?
 	function hasReplay():Bool
 	{
@@ -862,7 +938,7 @@ class FreeplayState extends MusicBeatState
 		var file:String = backend.Replay.path(Paths.formatToSongPath(songs[curSelected].songName), curDifficulty,
 			Std.int(ClientPrefs.getGameplaySetting('mania')), ClientPrefs.getGameplaySetting('opponentplay') == true);
 		Mods.currentModDirectory = previous;
-		return sys.FileSystem.exists(file);
+		return backend.Replay.list(file).length > 0;
 		#else
 		return false;
 		#end
