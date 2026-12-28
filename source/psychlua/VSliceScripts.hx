@@ -115,6 +115,7 @@ class VSliceScripts
 			case 'Stage': return script.id == PlayState.curStage;
 			case 'Character':
 				var play:PlayState = PlayState.instance;
+				if(play == null) return false;
 				for (entry in [{role: 'dad', char: play.dad}, {role: 'bf', char: play.boyfriend}, {role: 'gf', char: play.gf}])
 					if(entry.char != null && characterId(entry.char.curCharacter) == script.id)
 					{
@@ -186,6 +187,10 @@ class VSliceScripts
 	static function expose(iris:Iris)
 	{
 		iris.set('PlayState', {instance: game}, true);
+		// nomes do V-Slice usados por alguns mods
+		iris.set('OptionsState', options.OptionsState, true);
+		iris.set('GameOverSubState', substates.GameOverSubstate, true);
+		iris.set('PlayStatePlaylist', {isStoryMode: PlayState.isStoryMode, playlistSongIds: PlayState.storyPlaylist}, true);
 		iris.set('ModuleHandler', {getModule: getModule}, true);
 		iris.set('CharacterDataParser', {fetchCharacter: fetchCharacter}, true);
 		iris.set('CharacterType', {BF: 'bf', DAD: 'dad', GF: 'gf'}, true);

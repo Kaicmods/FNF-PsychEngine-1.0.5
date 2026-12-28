@@ -3486,8 +3486,8 @@ class PlayState extends MusicBeatState
 		backend.NoteTypesConfig.clearNoteTypesData();
 
 		NoteSplash.configs.clear();
+		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.destroy(); #end // precisa do instance ainda válido
 		instance = null;
-		#if HSCRIPT_ALLOWED psychlua.VSliceScripts.destroy(); #end
 		super.destroy();
 	}
 
