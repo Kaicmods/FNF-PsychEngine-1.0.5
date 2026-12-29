@@ -19,6 +19,8 @@ import states.TitleState;
 	public var autoReplay:Bool = true;
 	public var judgementCounter:Bool = true;
 	public var msIndicator:Bool = true;
+	public var songCard:Bool = true;
+	public var comboAlert:Bool = true;
 	public var favorites:Array<String> = [];
 	public var recent:Array<String> = [];
 	public var hudOffsets:Array<Float> = [0, 0, 0, 0, 0, 0];
@@ -79,8 +81,7 @@ import states.TitleState;
 		'mania' => 4,
 		'replay' => false,
 		'mirrornotes' => false,
-		'randomnotes' => false,
-		'recordmp4' => false
+		'randomnotes' => false
 	];
 
 	public var comboOffset:Array<Int> = [0, 0, 0, 0];

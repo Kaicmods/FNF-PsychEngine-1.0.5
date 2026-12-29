@@ -81,6 +81,50 @@ class PlayState extends MusicBeatState
 	var counterText:FlxText;
 	var timingText:FlxText;
 
+	// cartão com o nome da música, dificuldade e mod
+	function showSongCard()
+	{
+		if(!ClientPrefs.data.songCard || ClientPrefs.data.hideHud) return;
+		var details:String = SONG.song.toUpperCase() + '\n' + Difficulty.getString();
+		#if MODS_ALLOWED
+		if(Mods.currentModDirectory != null && Mods.currentModDirectory != '') details += '  -  ' + Mods.currentModDirectory;
+		#end
+		var card:FlxText = new FlxText(0, 150, 0, details, 26);
+		card.setFormat(Paths.font('vcr.ttf'), 26, FlxColor.WHITE, LEFT);
+		var back:FlxSprite = new FlxSprite(0, 140).makeGraphic(Std.int(card.width + 40), Std.int(card.height + 20), 0xFF000000);
+		back.alpha = 0.7;
+		for (item in [back, cast(card, FlxSprite)])
+		{
+			item.cameras = [camOther];
+			item.scrollFactor.set();
+			add(item);
+		}
+		back.x = -back.width;
+		card.x = -back.width + 20;
+		FlxTween.tween(back, {x: 0}, 0.5, {ease: FlxEase.backOut});
+		FlxTween.tween(card, {x: 20}, 0.5, {ease: FlxEase.backOut});
+		FlxTween.tween(back, {x: -back.width}, 0.4, {startDelay: 3, ease: FlxEase.backIn});
+		FlxTween.tween(card, {x: -back.width + 20}, 0.4, {startDelay: 3, ease: FlxEase.backIn});
+	}
+
+	// aviso a cada 100 de combo
+	function showMilestone()
+	{
+		if(!ClientPrefs.data.comboAlert || ClientPrefs.data.hideHud || combo % 100 != 0) return;
+		var text:FlxText = new FlxText(0, FlxG.height * 0.3, FlxG.width, '$combo COMBO!', 48);
+		text.setFormat(Paths.font('vcr.ttf'), 48, 0xFFFFD500, CENTER, OUTLINE, FlxColor.BLACK);
+		text.borderSize = 3;
+		text.cameras = [camHUD];
+		add(text);
+		text.scale.set(1.6, 1.6);
+		FlxTween.tween(text.scale, {x: 1, y: 1}, 0.25, {ease: FlxEase.backOut});
+		FlxTween.tween(text, {alpha: 0, y: text.y - 40}, 0.4, {startDelay: 0.8, onComplete: function(_)
+		{
+			remove(text, true);
+			text.destroy();
+		}});
+	}
+
 	function updateCounter()
 	{
 		if(!ClientPrefs.data.judgementCounter || ClientPrefs.data.hideHud) return;
@@ -134,7 +178,6 @@ class PlayState extends MusicBeatState
 	static var trainRate:Float = 0;
 	static var missTimes:Array<Float> = [];
 	var trainText:FlxText;
-	var recording:Bool = false;
 	public static var STRUM_X = 42;
 	public static var STRUM_X_MIDDLESCROLL = -278;
 
@@ -359,15 +402,6 @@ class PlayState extends MusicBeatState
 		var training:Bool = practiceMode && watching == null;
 		if(training && trainRate > 0) playbackRate = trainRate;
 		if(watching != null) practiceMode = true; // sem pontuação nem conquistas
-		recording = false;
-		if(watching != null && ClientPrefs.getGameplaySetting('recordmp4') == true)
-		{
-			var error:String = backend.VideoExport.start();
-			recording = error == null;
-			#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
-			if(error != null) addTextToDebug(error, FlxColor.RED);
-			#end
-		}
 
 		if(training || watching != null)
 		{
@@ -388,8 +422,7 @@ class PlayState extends MusicBeatState
 		if(trainText == null) return;
 		if(watching != null)
 		{
-			// sem texto na tela enquanto grava
-			trainText.text = recording ? '' : 'REPLAY';
+			trainText.text = 'REPLAY';
 			return;
 		}
 
@@ -1450,6 +1483,7 @@ class PlayState extends MusicBeatState
 	function startSong():Void
 	{
 		startingSong = false;
+		showSongCard();
 
 		@:privateAccess
 		FlxG.sound.playMusic(inst._sound, 1, false);
@@ -2167,8 +2201,6 @@ class PlayState extends MusicBeatState
 
 	function openPauseMenu()
 	{
-		backend.VideoExport.stop(); // pausar cancela a gravação
-
 		FlxG.camera.followLerp = 0;
 		persistentUpdate = false;
 		persistentDraw = true;
@@ -2657,8 +2689,6 @@ class PlayState extends MusicBeatState
 	public var transitioning = false;
 	public function endSong()
 	{
-		if(watching != null) backend.VideoExport.stop(Song.loadedSongName, FlxG.sound.music.length / playbackRate);
-
 		//Should kill you if you tried to cheat
 		if(!startingSong)
 		{
@@ -3381,6 +3411,7 @@ class PlayState extends MusicBeatState
 			{
 				combo++;
 				if(combo > 9999) combo = 9999;
+				showMilestone();
 				popUpScore(note);
 			}
 			var gainHealth:Bool = true; // prevent health gain, *if* sustains are treated as a singular note
@@ -3436,7 +3467,6 @@ class PlayState extends MusicBeatState
 	}
 
 	override function destroy() {
-		backend.VideoExport.stop();
 		Mania.keys = 4; // editores e menus voltam ao 4K
 		if (psychlua.CustomSubstate.instance != null)
 		{

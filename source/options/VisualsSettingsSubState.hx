@@ -108,6 +108,16 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 			'msIndicator',
 			BOOL));
 
+		addOption(new Option('Song Card',
+			"Shows the song name, difficulty and mod when the song starts.",
+			'songCard',
+			BOOL));
+
+		addOption(new Option('Combo Alert',
+			"Shows a message every 100 combo.",
+			'comboAlert',
+			BOOL));
+
 		#if desktop
 		var fullscreen:Option = new Option('Launch in Fullscreen',
 			"The game opens in fullscreen.",

@@ -21,6 +21,10 @@ class FreeplayState extends MusicBeatState
 {
 	var songs:Array<SongMetadata> = [];
 
+	// cache da lista entre visitas — voltar do PlayState fica bem mais rápido
+	static var cachedSongs:Array<SongMetadata> = null;
+	static var cacheValid:Bool = false;
+
 	var selector:FlxText;
 	private static var curSelected:Int = 0;
 	var lerpSelected:Float = 0;
@@ -116,53 +120,75 @@ class FreeplayState extends MusicBeatState
 		PlayState.isStoryMode = false;
 		PlayState.watchRequest = false;
 		#if MODS_ALLOWED
-		backend.ModImporter.run('mods'); // converte mods V-Slice e Codename
-		#end
-		WeekData.reloadWeekFiles(false);
-
-		#if DISCORD_ALLOWED
-		// Updating Discord Rich Presence
-		DiscordClient.changePresence("In the Menus", null);
-		#end
-
-		if(WeekData.weeksList.length < 1)
+		// conversão de mods V-Slice/Codename (só roda de verdade 1x por sessão)
+		backend.ModImporter.run('mods');
+		if(backend.ModImporter.needsReload)
 		{
-			FlxTransitionableState.skipNextTransIn = true;
-			persistentUpdate = false;
-			MusicBeatState.switchState(new states.ErrorState("NO WEEKS ADDED FOR FREEPLAY\n\nPress ACCEPT to go to the Week Editor Menu.\nPress BACK to return to Main Menu.",
-				function() MusicBeatState.switchState(new states.editors.WeekEditorState()),
-				function() MusicBeatState.switchState(new states.MainMenuState())));
-			return;
+			cacheValid = false;
+			backend.ModImporter.needsReload = false;
 		}
+		#end
 
-		for (i in 0...WeekData.weeksList.length)
+		// usa cache se a lista já foi montada nesta sessão (ex.: voltou de uma música)
+		if(cacheValid && cachedSongs != null && cachedSongs.length > 0)
 		{
-			if(weekIsLocked(WeekData.weeksList[i])) continue;
+			songs = backend.FreeplayLibrary.apply(cachedSongs.copy());
+			if(curSelected >= songs.length) curSelected = 0;
+			Mods.loadTopMod();
 
-			var leWeek:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
-			var leSongs:Array<String> = [];
-			var leChars:Array<String> = [];
+			#if DISCORD_ALLOWED
+			DiscordClient.changePresence("In the Menus", null);
+			#end
+		}
+		else
+		{
+			WeekData.reloadWeekFiles(false);
 
-			for (j in 0...leWeek.songs.length)
+			#if DISCORD_ALLOWED
+			// Updating Discord Rich Presence
+			DiscordClient.changePresence("In the Menus", null);
+			#end
+
+			if(WeekData.weeksList.length < 1)
 			{
-				leSongs.push(leWeek.songs[j][0]);
-				leChars.push(leWeek.songs[j][1]);
+				FlxTransitionableState.skipNextTransIn = true;
+				persistentUpdate = false;
+				MusicBeatState.switchState(new states.ErrorState("NO WEEKS ADDED FOR FREEPLAY\n\nPress ACCEPT to go to the Week Editor Menu.\nPress BACK to return to Main Menu.",
+					function() MusicBeatState.switchState(new states.editors.WeekEditorState()),
+					function() MusicBeatState.switchState(new states.MainMenuState())));
+				return;
 			}
 
-			WeekData.setDirectoryFromWeek(leWeek);
-			for (song in leWeek.songs)
+			// nomes de todas as músicas, para juntar "x-erect" dentro de "x"
+			var allSongs:Array<String> = [];
+			for (weekName in WeekData.weeksList)
+				for (song in WeekData.weeksLoaded.get(weekName).songs)
+					allSongs.push(Paths.formatToSongPath(song[0]));
+
+			for (i in 0...WeekData.weeksList.length)
 			{
-				var colors:Array<Int> = song[2];
-				if(colors == null || colors.length < 3)
+				if(weekIsLocked(WeekData.weeksList[i])) continue;
+
+				var leWeek:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
+
+				WeekData.setDirectoryFromWeek(leWeek);
+				for (song in leWeek.songs)
 				{
-					colors = [146, 113, 253];
+					var colors:Array<Int> = song[2];
+					if(colors == null || colors.length < 3)
+						colors = [146, 113, 253];
+					// a versão Erect aparece como dificuldade da música normal
+					var path:String = Paths.formatToSongPath(song[0]);
+					if(StringTools.endsWith(path, '-erect') && allSongs.indexOf(path.substr(0, path.length - 6)) >= 0) continue;
+					addSong(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2]));
 				}
-				addSong(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2]));
 			}
+			cachedSongs = songs.copy();
+			cacheValid = true;
+			songs = backend.FreeplayLibrary.apply(songs); // filtro e ordem escolhidos
+			if(curSelected >= songs.length) curSelected = 0;
+			Mods.loadTopMod();
 		}
-		songs = backend.FreeplayLibrary.apply(songs); // filtro e ordem escolhidos
-		if(curSelected >= songs.length) curSelected = 0;
-		Mods.loadTopMod();
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
@@ -413,8 +439,9 @@ class FreeplayState extends MusicBeatState
 				FlxG.sound.music.volume = 0;
 
 				Mods.currentModDirectory = songs[curSelected].folder;
-				var poop:String = Highscore.formatSong(songs[curSelected].songName.toLowerCase(), curDifficulty);
-				Song.loadFromJson(poop, songs[curSelected].songName.toLowerCase());
+				var previewSong:String = chartFolder();
+				var poop:String = Highscore.formatSong(previewSong, curDifficulty);
+				Song.loadFromJson(poop, previewSong);
 				if (PlayState.SONG.needsVoices)
 				{
 					vocals = new FlxSound();
@@ -483,7 +510,7 @@ class FreeplayState extends MusicBeatState
 		else if ((controls.ACCEPT || replayChosen) && !player.playingMusic)
 		{
 			persistentUpdate = false;
-			var songLowercase:String = Paths.formatToSongPath(songs[curSelected].songName);
+			var songLowercase:String = chartFolder();
 			var poop:String = Highscore.formatSong(songLowercase, curDifficulty);
 
 			try
@@ -595,23 +622,25 @@ class FreeplayState extends MusicBeatState
 
 	function buildSearch()
 	{
-		searchBox(0, 0, FlxG.width, FlxG.height, 0xFF000000, 0.65); // escurece o fundo
-		searchBox(256, 66, 768, 588, 0xFF7C5CFF); // borda
-		searchBox(260, 70, 760, 580, 0xFF17132B);
-		searchBox(260, 70, 760, 56, 0xFF2A2250);
-		searchLabel(280, 84, 500, 30, 0xFFFFFFFF, LEFT).text = Language.getPhrase('search_title', 'SEARCH SONGS');
-		searchCount = searchLabel(700, 88, 300, 22, 0xFFB7A8FF, RIGHT);
+		// painel de busca — visual fan-made (roxo + ciano)
+		searchBox(0, 0, FlxG.width, FlxG.height, 0xFF05040A, 0.72); // fundo
+		searchBox(248, 58, 784, 604, 0xFF5B8CFF); // borda externa
+		searchBox(252, 62, 776, 596, 0xFF12101C); // corpo
+		searchBox(252, 62, 776, 64, 0xFF1C1830); // header
+		searchLabel(276, 78, 420, 32, 0xFFFFFFFF, LEFT).text = Language.getPhrase('search_title', 'SEARCH SONGS');
+		searchCount = searchLabel(700, 84, 300, 22, 0xFF8EC5FF, RIGHT);
 
-		searchBox(280, 142, 720, 52, 0xFFFFFFFF);
-		searchText = searchLabel(296, 154, 690, 28, 0xFF17132B, LEFT);
+		searchBox(276, 140, 728, 52, 0xFF0E0C18); // campo de texto
+		searchBox(276, 140, 728, 2, 0xFF5B8CFF, 0.9); // linha superior do campo
+		searchText = searchLabel(292, 152, 700, 28, 0xFFE8F0FF, LEFT);
 
-		searchHighlight = searchBox(280, 208, 720, 44, 0xFF7C5CFF);
+		searchHighlight = searchBox(276, 206, 728, 44, 0xFF2A4A8A);
 		for (i in 0...SEARCH_ROWS)
 		{
-			searchRows.push(searchLabel(296, 218 + i * 46, 470, 24, 0xFFFFFFFF, LEFT));
-			searchMods.push(searchLabel(776, 221 + i * 46, 210, 18, 0xFFB7A8FF, RIGHT));
+			searchRows.push(searchLabel(292, 216 + i * 46, 470, 24, 0xFFFFFFFF, LEFT));
+			searchMods.push(searchLabel(780, 219 + i * 46, 210, 18, 0xFF8EC5FF, RIGHT));
 		}
-		searchLabel(260, 616, 760, 18, 0xFF9D93C9, CENTER).text = Language.getPhrase('search_help', 'UP / DOWN: choose     ENTER: go     ESC: close');
+		searchLabel(252, 620, 776, 18, 0xFF7A90B8, CENTER).text = Language.getPhrase('search_help', 'UP / DOWN: choose     ENTER: go     ESC: close');
 		FlxG.stage.addEventListener(openfl.events.KeyboardEvent.KEY_DOWN, onSearchKey);
 	}
 
@@ -744,6 +773,50 @@ class FreeplayState extends MusicBeatState
 		opponentVocals = FlxDestroyUtil.destroy(opponentVocals);
 	}
 
+	// mod que tem a versão Erect da música escolhida (ou null)
+	var erectCache:Map<String, String> = [];
+
+	function erectMod(file:String = 'erect'):String
+	{
+		#if MODS_ALLOWED
+		var name:String = Paths.formatToSongPath(songs[curSelected].songName) + '-erect';
+		var key:String = name + '|' + file + '|' + songs[curSelected].folder;
+		if(erectCache.exists(key)) return erectCache.get(key);
+		erectCache.set(key, null);
+		for (mod in [songs[curSelected].folder].concat(Mods.getGlobalMods()))
+			if(mod != null && mod != '' && sys.FileSystem.exists(Paths.mods('$mod/data/$name/$name-$file.json')))
+			{
+				erectCache.set(key, mod);
+				return mod;
+			}
+		#end
+		return null;
+	}
+
+	function addErectDifficulties()
+	{
+		if(erectMod() == null) return;
+		var list:Array<String> = Difficulty.list.copy();
+		if(list.indexOf('Erect') < 0) list.push('Erect');
+		if(list.indexOf('Nightmare') < 0 && erectMod('nightmare') != null) list.push('Nightmare');
+		Difficulty.list = list;
+	}
+
+	function isErect():Bool
+	{
+		var diff:String = Difficulty.list[curDifficulty];
+		return (diff == 'Erect' || diff == 'Nightmare') && erectMod(diff.toLowerCase()) != null;
+	}
+
+	// pasta do chart e do áudio para a dificuldade escolhida
+	function chartFolder():String
+	{
+		var name:String = Paths.formatToSongPath(songs[curSelected].songName);
+		if(!isErect()) return name;
+		Mods.currentModDirectory = erectMod(Difficulty.list[curDifficulty].toLowerCase());
+		return name + '-erect';
+	}
+
 	function changeDiff(change:Int = 0)
 	{
 		if (player.playingMusic)
@@ -751,8 +824,10 @@ class FreeplayState extends MusicBeatState
 
 		curDifficulty = FlxMath.wrap(curDifficulty + change, 0, Difficulty.list.length-1);
 		#if !switch
-		intendedScore = Highscore.getScore(songs[curSelected].songName, curDifficulty);
-		intendedRating = Highscore.getRating(songs[curSelected].songName, curDifficulty);
+		var scoreName:String = songs[curSelected].songName;
+		if(isErect()) scoreName = Paths.formatToSongPath(scoreName) + '-erect';
+		intendedScore = Highscore.getScore(scoreName, curDifficulty);
+		intendedRating = Highscore.getRating(scoreName, curDifficulty);
 		#end
 
 		lastDifficultyName = Difficulty.getString(curDifficulty, false);
@@ -792,6 +867,7 @@ class FreeplayState extends MusicBeatState
 		Mods.currentModDirectory = songs[curSelected].folder;
 		PlayState.storyWeek = songs[curSelected].week;
 		Difficulty.loadFromWeek();
+		addErectDifficulties();
 		
 		var savedDiff:String = songs[curSelected].lastDifficulty;
 		var lastDiff:Int = Difficulty.list.indexOf(lastDifficultyName);
@@ -869,7 +945,7 @@ class FreeplayState extends MusicBeatState
 	{
 		var previous:String = Mods.currentModDirectory;
 		Mods.currentModDirectory = songs[curSelected].folder;
-		var file:String = backend.Replay.path(Paths.formatToSongPath(songs[curSelected].songName), curDifficulty,
+		var file:String = backend.Replay.path(Paths.formatToSongPath(songs[curSelected].songName) + (isErect() ? '-erect' : ''), curDifficulty,
 			Std.int(ClientPrefs.getGameplaySetting('mania')), ClientPrefs.getGameplaySetting('opponentplay') == true);
 		Mods.currentModDirectory = previous;
 		return file;
@@ -935,7 +1011,7 @@ class FreeplayState extends MusicBeatState
 		#if sys
 		var previous:String = Mods.currentModDirectory;
 		Mods.currentModDirectory = songs[curSelected].folder;
-		var file:String = backend.Replay.path(Paths.formatToSongPath(songs[curSelected].songName), curDifficulty,
+		var file:String = backend.Replay.path(Paths.formatToSongPath(songs[curSelected].songName) + (isErect() ? '-erect' : ''), curDifficulty,
 			Std.int(ClientPrefs.getGameplaySetting('mania')), ClientPrefs.getGameplaySetting('opponentplay') == true);
 		Mods.currentModDirectory = previous;
 		return backend.Replay.list(file).length > 0;
@@ -989,7 +1065,7 @@ class FreeplayState extends MusicBeatState
 		else if(filterName == 'FAVORITES') filterName = Language.getPhrase('lib_favorites', 'FAVORITES');
 		else if(filterName == 'RECENT') filterName = Language.getPhrase('lib_recent', 'RECENT');
 
-		var best:Float = Highscore.getRating(Paths.formatToSongPath(song.songName), curDifficulty);
+		var best:Float = Highscore.getRating(Paths.formatToSongPath(song.songName) + (isErect() ? '-erect' : ''), curDifficulty);
 		if(best > 0) details += '   ' + Language.getPhrase('lib_best', 'BEST') + ': ${CoolUtil.floorDecimal(best * 100, 2)}%';
 
 		infoText.text = details + (backend.FreeplayLibrary.isFavorite(song) ? '   * ' + Language.getPhrase('lib_favorite', 'FAVORITE') : '')

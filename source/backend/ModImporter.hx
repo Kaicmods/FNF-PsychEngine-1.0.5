@@ -11,16 +11,62 @@ import haxe.Json;
 class ModImporter
 {
 	static var done:Map<String, Bool> = []; // cada mod é verificado uma vez por sessão
+	static var ranThisSession:Bool = false; // evita varrer a pasta de mods de novo ao abrir o Freeplay
+	public static var needsReload:Bool = false; // true se converteu algo (invalida cache do Freeplay)
 
-	public static function run(modsPath:String)
+	// resumo dos arquivos de origem (quantidade, data e tamanho)
+	static function signature(root:String):String
 	{
 		#if sys
+		var total:Int = 0;
+		var newest:Float = 0;
+		var size:Float = 0;
+		function scan(path:String)
+		{
+			if(!FileSystem.exists(path)) return;
+			if(FileSystem.isDirectory(path))
+			{
+				for (file in FileSystem.readDirectory(path)) scan('$path/$file');
+				return;
+			}
+			var info = FileSystem.stat(path);
+			total++;
+			size += info.size;
+			newest = Math.max(newest, info.mtime.getTime());
+		}
+
+		for (folder in ['data/songs', 'data/characters', 'data/stages', 'data/config'])
+			scan('$root/$folder');
+		if(FileSystem.exists('$root/songs') && FileSystem.isDirectory('$root/songs'))
+			for (song in FileSystem.readDirectory('$root/songs'))
+				scan('$root/songs/$song/charts');
+		scan('$root/_polymod_meta.json');
+
+		return total == 0 ? null : '2|$total|$newest|$size';
+		#else
+		return null;
+		#end
+	}
+
+	public static function run(modsPath:String, force:Bool = false)
+	{
+		#if sys
+		if(ranThisSession && !force) return; // já rodou nesta sessão — Freeplay fica instantâneo
+		ranThisSession = true;
+		var converted:Array<{file:String, stamp:String}> = [];
 		if(!FileSystem.exists(modsPath)) return;
 		for (mod in FileSystem.readDirectory(modsPath))
 		{
 			var root:String = '$modsPath/$mod';
 			if(!FileSystem.isDirectory(root) || done.exists(mod)) continue;
 			done.set(mod, true);
+
+			// já convertido e nada mudou: não lê nem grava nada de novo
+			var stamp:String = signature(root);
+			if(stamp == null) continue; // não é V-Slice nem Codename
+			var stampFile:String = '$root/.import_stamp';
+			if(FileSystem.exists(stampFile) && File.getContent(stampFile) == stamp) continue;
+			converted.push({file: stampFile, stamp: stamp});
 
 			// V-Slice tem um conversor próprio
 			if(VSliceImporter.isVSlice(root))
@@ -60,6 +106,10 @@ class ModImporter
 
 			if(songs.length > 0) writeWeek(root, mod, songs, diffs);
 		}
+
+		for (item in converted)
+			File.saveContent(item.file, item.stamp);
+		if(converted.length > 0) needsReload = true;
 		#end
 	}
 
@@ -191,18 +241,28 @@ class ModImporter
 
 		var chart:Dynamic = read('$base/$id-chart.json');
 		var meta:Dynamic = read('$base/$id-metadata.json');
+		if(chart == null || meta == null) return;
 		var play:Dynamic = meta.playData;
+		if(play == null) play = {};
 		var chars:Dynamic = play.characters;
+		if(chars == null) chars = {player: 'bf', opponent: 'dad', girlfriend: 'gf'};
 		var song:String = format(id);
 
-		var bpms:Array<Array<Float>> = [for (c in (meta.timeChanges : Array<Dynamic>)) [c.t, c.bpm]];
+		var bpms:Array<Array<Float>> = [];
+		if(meta.timeChanges != null)
+			for (c in (meta.timeChanges : Array<Dynamic>))
+				if(c != null && c.bpm != null)
+					bpms.push([num(c.t, 0), num(c.bpm, 100)]);
+		if(bpms.length == 0) bpms = [[0, 100]];
+
 		var focus:Array<Array<Float>> = [];
 		if(chart.events != null)
 			for (e in (chart.events : Array<Dynamic>))
-				if(e.e == 'FocusCamera')
+				if(e != null && e.e == 'FocusCamera')
 				{
 					var who:Dynamic = e.v;
-					if(who != null && !Std.isOfType(who, Int)) who = Reflect.field(who, 'char');
+					if(who != null && !Std.isOfType(who, Int) && !Std.isOfType(who, Float))
+						who = Reflect.field(who, 'char');
 					if(who != null) focus.push([e.t, Std.parseInt(Std.string(who)) == 0 ? 1 : 0]);
 				}
 
@@ -245,18 +305,21 @@ class ModImporter
 				}
 			}
 
-		var found:Array<String> = Reflect.fields(chart.notes);
+		var found:Array<String> = chart.notes == null ? [] : Reflect.fields(chart.notes);
 		for (diff in found)
 		{
 			var notes:Array<Array<Dynamic>> = [];
-			for (n in (Reflect.field(chart.notes, diff) : Array<Dynamic>))
+			var rawNotes:Array<Dynamic> = Reflect.field(chart.notes, diff);
+			if(rawNotes == null) continue;
+			for (n in rawNotes)
 			{
-				var data:Int = n.d;
+				if(n == null || n.t == null || n.d == null) continue;
+				var data:Int = Std.int(num(n.d, -1));
+				// 0-3 player, 4-7 opponent (V-Slice padrão); ignora inválidas
 				if(data < 0 || data > 7) continue;
-				var length:Float = n.l == null ? 0 : n.l;
-				var kind:String = n.k == null ? '' : n.k;
-				var note:Array<Dynamic> = [n.t, data, length, kind];
-				notes.push(note);
+				var length:Float = n.l == null ? 0 : num(n.l, 0);
+				var kind:String = n.k == null ? '' : Std.string(n.k);
+				notes.push([n.t, data, length, kind]);
 			}
 			var speed:Dynamic = chart.scrollSpeed == null ? null : Reflect.field(chart.scrollSpeed, diff);
 			if(speed == null && chart.scrollSpeed != null) speed = Reflect.field(chart.scrollSpeed, 'default');
@@ -275,12 +338,18 @@ class ModImporter
 		if(FileSystem.exists(audio))
 		{
 			makeDir(target);
-			copy('$audio/Inst.ogg', '$target/Inst.ogg');
+			// instrumentais e vozes (vários nomes que o V-Slice usa)
+			for (name in ['Inst', 'Inst-Erect', 'Inst-Nightmare', 'inst'])
+				copy('$audio/$name.ogg', '$target/Inst.ogg');
 			copy('$audio/Voices.ogg', '$target/Voices.ogg');
 			copy('$audio/Voices-${chars.player}.ogg', '$target/Voices-Player.ogg');
 			copy('$audio/Voices-${chars.opponent}.ogg', '$target/Voices-Opponent.ogg');
+			// alguns mods salvam como Voices-bf / Voices-dad em minúsculo
+			if(chars.player != null) copy('$audio/Voices-${Std.string(chars.player).toLowerCase()}.ogg', '$target/Voices-Player.ogg');
+			if(chars.opponent != null) copy('$audio/Voices-${Std.string(chars.opponent).toLowerCase()}.ogg', '$target/Voices-Opponent.ogg');
 		}
-		addSong(songs, diffs, meta.songName == null ? id : song, chars.opponent, found);
+		var display:String = meta.songName == null ? id : Std.string(meta.songName);
+		addSong(songs, diffs, display, chars.opponent == null ? 'dad' : chars.opponent, found);
 	}
 
 	static function codename(root:String, id:String, songs:Array<Array<Dynamic>>, diffs:Array<String>)
@@ -618,38 +687,78 @@ class ModImporter
 		var data:Dynamic = read('$root/data/characters/$id.json');
 		if(data.assetPath == null || data.animations == null) return;
 
+		var render:String = data.renderType == null ? 'sparrow' : Std.string(data.renderType).toLowerCase();
+		var isAtlas:Bool = render == 'animateatlas' || render == 'atlas' || render == 'textureatlas' || render == 'flxanimate';
+		var isMulti:Bool = render == 'multisparrow' || render == 'multi';
+
+		// copia asset principal (pasta de atlas OU png/xml)
 		var images:Array<String> = [image(root, data.assetPath, null)];
 		var anims:Array<Dynamic> = [];
 		for (anim in (data.animations : Array<Dynamic>))
 		{
+			if(anim == null) continue;
+			// multisparrow / animações com sheet próprio
 			if(anim.assetPath != null)
 			{
 				var extra:String = image(root, anim.assetPath, null);
-				if(images.indexOf(extra) < 0) images.push(extra);
+				if(extra != null && images.indexOf(extra) < 0) images.push(extra);
 			}
-			var indices:Array<Int> = anim.frameIndices == null ? [] : anim.frameIndices;
-			anims.push({anim: anim.name, name: anim.prefix == null ? anim.name : anim.prefix, fps: Std.int(num(anim.frameRate, 24)),
-				loop: anim.looped == true, indices: indices, offsets: pair(anim.offsets, 0, 0)});
+			var indices:Array<Int> = [];
+			if(anim.frameIndices != null)
+			{
+				for (idx in (anim.frameIndices : Array<Dynamic>))
+					indices.push(Std.int(num(idx, 0)));
+			}
+			var prefix:String = anim.prefix != null ? Std.string(anim.prefix) : (anim.name != null ? Std.string(anim.name) : '');
+			// Animate Atlas usa o nome do símbolo; se não tiver prefix, cai no name
+			if(isAtlas && (prefix == null || prefix.length == 0) && anim.name != null)
+				prefix = Std.string(anim.name);
+			anims.push({
+				anim: anim.name,
+				name: prefix,
+				fps: Std.int(num(anim.frameRate, 24)),
+				loop: anim.looped == true,
+				indices: indices,
+				offsets: pair(anim.offsets, 0, 0)
+			});
 		}
-		// V-Slice posiciona pelos pés, o Psych pelo canto superior esquerdo
-		var idle:String = null;
-		for (entry in (data.animations : Array<Dynamic>))
-			if(entry.name == 'idle' || entry.name == 'danceLeft') idle = entry.prefix;
-		var size:Array<Float> = frameSize('$root/images/${images[0]}.xml', idle);
+
 		var scale:Float = num(data.scale, 1);
 		var position:Array<Float> = pair(data.offsets, 0, 0);
-		if(size != null)
-		{
-			// diferença entre os pontos padrão do V-Slice e os do Psych
-			var base:Array<Float> = id.indexOf('gf') == 0 ? [351.5, 657] : (data.flipX == true ? [219.5, 785] : [235, 785]);
-			position = [position[0] + base[0] - size[0] / 2, position[1] + base[1] - size[1] * (scale + 1) / 2];
-		}
-		image(root, 'icons/icon-' + (data.healthIcon != null && data.healthIcon.id != null ? data.healthIcon.id : id), null);
 
+		// só calcula offset por frame se for sparrow/packer (tem XML)
+		if(!isAtlas)
+		{
+			var idle:String = null;
+			for (entry in (data.animations : Array<Dynamic>))
+				if(entry != null && (entry.name == 'idle' || entry.name == 'danceLeft'))
+					idle = entry.prefix != null ? entry.prefix : entry.name;
+			var size:Array<Float> = frameSize('$root/images/${images[0]}.xml', idle);
+			if(size != null)
+			{
+				// V-Slice ancora nos pés; Psych no topo-esquerdo
+				var base:Array<Float> = id.indexOf('gf') == 0 ? [351.5, 657] : (data.flipX == true ? [219.5, 785] : [235, 785]);
+				position = [position[0] + base[0] - size[0] / 2, position[1] + base[1] - size[1] * (scale + 1) / 2];
+			}
+		}
+
+		var iconId:String = id;
+		if(data.healthIcon != null && data.healthIcon.id != null) iconId = data.healthIcon.id;
+		image(root, 'icons/icon-' + iconId, null);
+		// tira o "icon-" se o V-Slice já salvou só o id
+		image(root, 'icons/' + iconId, null);
+
+		var colors:Array<Int> = [161, 161, 161];
+		if(data.healthIcon != null && data.healthIcon.colors != null)
+		{
+			var raw:Array<Dynamic> = data.healthIcon.colors;
+			if(raw.length >= 3) colors = [Std.int(num(raw[0], 161)), Std.int(num(raw[1], 161)), Std.int(num(raw[2], 161))];
+		}
+
+		// Psych detecta atlas sozinho se images/<path>/Animation.json existir
 		saveCharacter(root, id, anims, images.join(','), scale, data.flipX == true,
 			position, flipX(pair(data.cameraOffsets, 0, 0), data.flipX == true),
-			data.healthIcon != null && data.healthIcon.id != null ? data.healthIcon.id : id,
-			num(data.singTime, 4), data.isPixel == true, [161, 161, 161]);
+			iconId, num(data.singTime, 4), data.isPixel == true, colors);
 	}
 
 	static function codenameCharacter(root:String, id:String)
