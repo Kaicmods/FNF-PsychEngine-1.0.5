@@ -34,14 +34,18 @@ class ModImporter
 			newest = Math.max(newest, info.mtime.getTime());
 		}
 
-		for (folder in ['data/songs', 'data/characters', 'data/stages', 'data/config'])
+		for (folder in ['data/songs', 'data/characters', 'data/stages', 'data/config', 'data/notes', 'data/events'])
 			scan('$root/$folder');
 		if(FileSystem.exists('$root/songs') && FileSystem.isDirectory('$root/songs'))
 			for (song in FileSystem.readDirectory('$root/songs'))
+			{
 				scan('$root/songs/$song/charts');
+				scan('$root/songs/$song/scripts');
+				scan('$root/songs/$song/song');
+			}
 		scan('$root/_polymod_meta.json');
 
-		return total == 0 ? null : '3|$total|$newest|$size';
+		return total == 0 ? null : '5|$total|$newest|$size';
 		#else
 		return null;
 		#end
@@ -102,6 +106,10 @@ class ModImporter
 			for (id in folders('$root/songs'))
 				if(FileSystem.exists('$root/songs/$id/charts'))
 					attempt(id, function() codename(root, id, songs, diffs));
+
+			// scripts .hx do Codename
+			if(FileSystem.exists('$root/data/characters') || FileSystem.exists('$root/songs'))
+				attempt(mod, function() CodenameScripts.run(root, format));
 
 			if(songs.length > 0) writeWeek(root, mod, songs, diffs);
 		}
@@ -378,6 +386,18 @@ class ModImporter
 		var song:String = format(id);
 		var found:Array<String> = [];
 		var icon:String = meta.icon == null ? 'face' : meta.icon;
+		var playerVoice:String = null, opponentVoice:String = null;
+
+		// Voices-<sufixo ou personagem>.ogg
+		function findVoice(line:Dynamic):String
+		{
+			var names:Array<String> = [];
+			if(line.vocalsSuffix != null && line.vocalsSuffix != '') names.push(line.vocalsSuffix);
+			if(line.characters != null && line.characters[0] != null) names.push('-' + line.characters[0]);
+			for (name in names)
+				if(FileSystem.exists('$base/song/Voices$name.ogg')) return '$base/song/Voices$name.ogg';
+			return null;
+		}
 
 		for (file in FileSystem.readDirectory('$base/charts'))
 		{
@@ -391,6 +411,11 @@ class ModImporter
 			var notes:Array<Array<Dynamic>> = [];
 			var player1:String = 'bf', player2:String = 'dad', gf:String = 'gf';
 
+			var keys:Int = 0;
+			for (line in lines)
+				if(line.type == 0 || line.type == 1) keys = Std.int(Math.max(keys, num(line.keyCount, 4)));
+			keys = Std.int(Math.max(1, Math.min(9, keys == 0 ? 4 : keys)));
+
 			for (line in lines)
 			{
 				var side:Int = line.type;
@@ -402,15 +427,17 @@ class ModImporter
 					else gf = who;
 				}
 				if(side != 0 && side != 1) continue;
+				if(side == 1 && playerVoice == null) playerVoice = findVoice(line);
+				else if(side == 0 && opponentVoice == null) opponentVoice = findVoice(line);
 
 				for (n in (line.notes : Array<Dynamic>))
 				{
 					var column:Int = n.id;
-					if(column < 0 || column > 3) continue;
+					if(column < 0 || column >= keys) continue;
 					var type:Int = n.type == null ? 0 : n.type;
 					var kind:String = type > 0 && type <= types.length ? types[type - 1] : '';
 					var length:Float = n.sLen == null ? 0 : n.sLen;
-					var note:Array<Dynamic> = [n.time, side == 1 ? column : column + 4, length, kind];
+					var note:Array<Dynamic> = [n.time, side == 1 ? column : column + keys, length, kind];
 					notes.push(note);
 				}
 			}
@@ -436,10 +463,24 @@ class ModImporter
 						case 'Add Camera Zoom':
 							var hud:Bool = params[1] == 'camHUD';
 							addEvent(root, events, e.time, 'Add Camera Zoom', hud ? '0' : Std.string(params[0]), hud ? Std.string(params[0]) : '0');
-						case 'BPM Change':
+						case 'BPM Change' | 'Time Signature Change':
+						case 'Continuous BPM Change':
+							bpms.push([e.time, num(params[0], bpm)]);
+						case 'Camera Position' | 'Camera Zoom' | 'Camera Flash' | 'Camera Bop' | 'Camera Modulo Change'
+							| 'Scroll Speed Change' | 'HScript Call':
+							builtin(root, events, e.time, e.name, params.join('|'));
+						case 'Alt Animation Toggle' | 'Character Change':
+							// troca o índice da strumline pelo personagem
+							var at:Int = e.name == 'Character Change' ? 0 : 2;
+							var line:Dynamic = lines[Std.int(num(params[at], 0))];
+							var values:Array<Dynamic> = params.copy();
+							values[at] = line != null && line.type == 1 ? 'boyfriend' : (line != null && line.type == 2 ? 'gf' : 'dad');
+							if(e.name == 'Character Change')
+								addEvent(root, events, e.time, 'Change Character', values[0], Std.string(params[2]));
+							else builtin(root, events, e.time, e.name, values.join('|'));
 						default:
-							addEvent(root, events, e.time, e.name, params.length > 0 ? Std.string(params[0]) : '',
-								params.length > 1 ? Std.string(params[1]) : '');
+							// evento do mod: todos os parâmetros vão juntos para o script .hx
+							addEvent(root, events, e.time, e.name, params.join('|'), '__cne');
 					}
 					if(e.name == 'BPM Change') bpms.push([e.time, e.params[0]]);
 					else if(e.name == 'Camera Movement')
@@ -452,7 +493,8 @@ class ModImporter
 			writeChart(root, song, diff, notes, bpms, focus, events, {
 				player1: player1, player2: player2, gfVersion: gf,
 				stage: chart.stage == null ? 'stage' : chart.stage,
-				speed: chart.scrollSpeed == null ? 1.5 : chart.scrollSpeed
+				speed: chart.scrollSpeed == null ? 1.5 : chart.scrollSpeed,
+				keys: keys
 			});
 			found.push(diff);
 		}
@@ -462,6 +504,8 @@ class ModImporter
 		makeDir(target);
 		copy('$base/song/Inst.ogg', '$target/Inst.ogg');
 		copy('$base/song/Voices.ogg', '$target/Voices.ogg');
+		if(playerVoice != null) copy(playerVoice, '$target/Voices-Player.ogg');
+		if(opponentVoice != null) copy(opponentVoice, '$target/Voices-Opponent.ogg');
 		addSong(songs, diffs, song, icon, found);
 	}
 
@@ -476,6 +520,14 @@ class ModImporter
 	{
 		makeDirs('$root/$folder');
 		if(!FileSystem.exists('$root/$folder/$name.lua')) File.saveContent('$root/$folder/$name.lua', code);
+	}
+
+	// evento nativo do Codename: vira um script Lua com o prefixo CNE
+	static function builtin(root:String, events:Array<Array<Dynamic>>, time:Float, name:String, params:String)
+	{
+		addEvent(root, events, time, 'CNE ' + name, params, '');
+		var body:String = CodenameEvents.body(name);
+		script(root, 'custom_events', 'CNE ' + name, CodenameEvents.header(name) + body);
 	}
 
 	static function addEvent(root:String, events:Array<Array<Dynamic>>, time:Float, name:String, value1:String, value2:String)
@@ -595,11 +647,13 @@ class ModImporter
 
 		makeDir('$root/data');
 		makeDir(folder);
-		File.saveContent(path, Json.stringify({
+		var data:Dynamic = {
 			format: 'psych_v1', song: song, notes: sections, events: sorted(events), needsVoices: true, offset: 0,
 			bpm: bpms.length > 0 ? bpms[0][1] : 100, speed: info.speed,
 			player1: info.player1, player2: info.player2, gfVersion: info.gfVersion, stage: info.stage
-		}));
+		};
+		if(info.keys != null && info.keys != 4) data.keys = info.keys;
+		File.saveContent(path, Json.stringify(data));
 	}
 
 	static function writeWeek(root:String, mod:String, songs:Array<Array<Dynamic>>, diffs:Array<String>)

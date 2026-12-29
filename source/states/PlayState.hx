@@ -511,7 +511,8 @@ class PlayState extends MusicBeatState
 		opponentPlay = ClientPrefs.getGameplaySetting('opponentplay');
 		backend.LowSprites.reduced = 0;
 		backend.LowSprites.skipped = [];
-		Mania.setKeys(ClientPrefs.getGameplaySetting('mania'));
+		// chart com teclas próprias (importado) manda no número de teclas
+		Mania.setKeys(SONG != null && SONG.keys != null ? SONG.keys : ClientPrefs.getGameplaySetting('mania'));
 		keysArray = Mania.binds(Mania.keys);
 		strumsBlocked = [];
 
@@ -1590,6 +1591,8 @@ class PlayState extends MusicBeatState
 		var daBpm:Float = Conductor.bpm;
 	
 		Mania.resetChart();
+		var nativeKeys:Bool = SONG.keys != null;
+		totalColumns = nativeKeys ? Mania.keys : 4;
 		var laneOrder:Array<Int> = Mania.laneOrder(ClientPrefs.getGameplaySetting('mirrornotes') == true,
 			ClientPrefs.getGameplaySetting('randomnotes') == true);
 		for (section in sectionsData)
@@ -1616,7 +1619,7 @@ class PlayState extends MusicBeatState
 
 				var gottaHitNote:Bool = (songNotes[1] < totalColumns) != opponentPlay;
 
-				var lane:Int = Mania.rechart(noteColumn, gottaHitNote, spawnTime, holdLength);
+				var lane:Int = nativeKeys ? noteColumn : Mania.rechart(noteColumn, gottaHitNote, spawnTime, holdLength);
 				if(lane < 0) continue;
 				lane = laneOrder[lane];
 				noteColumn = Mania.dir(lane);

@@ -7,6 +7,7 @@ import objects.Note;
 
 typedef SwagSong =
 {
+	@:optional var keys:Null<Int>; // teclas próprias do chart
 	var song:String;
 	var notes:Array<SwagSection>;
 	var events:Array<Dynamic>;
