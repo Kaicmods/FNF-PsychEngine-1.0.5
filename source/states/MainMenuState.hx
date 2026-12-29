@@ -21,6 +21,9 @@ class MainMenuState extends MusicBeatState
 
 	var menuItems:FlxTypedGroup<FlxSprite>;
 	var leftItem:FlxSprite;
+	var guideItem:FlxSprite;
+	var trophyItem:FlxSprite;
+	var labels:Map<FlxSprite, objects.MenuLabel> = [];
 	var rightItem:FlxSprite;
 
 	//Centered/Text options
@@ -105,7 +108,20 @@ class MainMenuState extends MusicBeatState
 		}
 
 		if (leftOption != null)
-			leftItem = createMenuItem(leftOption, 60, 490);
+			trophyItem = createMenuItem(leftOption, 60, 490);
+
+		// Guia Fan Made: acima das conquistas
+		guideItem = new FlxSprite(68, 262);
+		guideItem.frames = Paths.getSparrowAtlas('mainmenu/menu_guide');
+		guideItem.animation.addByPrefix('idle', 'Idle', 10, true);
+		guideItem.animation.addByPrefix('selected', 'Idle', 24, true);
+		guideItem.animation.play('idle');
+		guideItem.updateHitbox();
+		guideItem.antialiasing = ClientPrefs.data.antialiasing;
+		guideItem.scrollFactor.set();
+		menuItems.add(guideItem);
+		leftItem = trophyItem != null ? trophyItem : guideItem;
+		if(trophyItem == null) leftOption = 'guide';
 		if (rightOption != null)
 		{
 			rightItem = createMenuItem(rightOption, FlxG.width - 60, 490);
@@ -125,6 +141,10 @@ class MainMenuState extends MusicBeatState
 		credit.setFormat(Paths.font("vcr.ttf"), 18, 0xFFFFD500, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		add(credit);
 		changeItem();
+
+		addLabel(guideItem, Language.getPhrase('menu_guide', 'Fan Guide'), 0.35);
+		if(trophyItem != null) addLabel(trophyItem, Language.getPhrase('menu_achievements', 'Achievements'), 0.55);
+		if(rightItem != null) addLabel(rightItem, Language.getPhrase('menu_options', 'Options'), 0.75);
 
 		// entrada: as opções deslizam de lados alternados
 		for (num => item in menuItems.members)
@@ -156,6 +176,38 @@ class MainMenuState extends MusicBeatState
 		FlxG.camera.follow(camFollow, null, 0.15);
 	}
 
+	function addLabel(item:FlxSprite, text:String, delay:Float)
+	{
+		var label:objects.MenuLabel = new objects.MenuLabel(text, item.x + item.width / 2, item.y - 58, delay);
+		labels.set(item, label);
+		add(label);
+	}
+
+	// coluna da esquerda: troca entre o guia e as conquistas
+	function setLeft(item:FlxSprite)
+	{
+		leftItem = item;
+		leftOption = item == guideItem ? 'guide' : 'achievements';
+	}
+
+	function openGuide(item:FlxSprite)
+	{
+		var guide = new options.GuideSubState();
+		guide.forEachOfType(FlxSprite, function(sprite:FlxSprite) sprite.scrollFactor.set());
+		guide.closeCallback = function()
+		{
+			selectedSomethin = false;
+			item.visible = true;
+			for (memb in menuItems)
+			{
+				FlxTween.cancelTweensOf(memb);
+				memb.alpha = 1;
+			}
+		};
+		persistentUpdate = false;
+		openSubState(guide);
+	}
+
 	function createMenuItem(name:String, x:Float, y:Float):FlxSprite
 	{
 		var menuItem:FlxSprite = new FlxSprite(x, y);
@@ -184,15 +236,23 @@ class MainMenuState extends MusicBeatState
 			item.scale.set(size, size);
 		}
 
+		// o nome selecionado faz uma onda
+		for (item => label in labels)
+			label.selected = item.animation.curAnim != null && item.animation.curAnim.name == 'selected';
+
 		if (FlxG.sound.music.volume < 0.8)
 			FlxG.sound.music.volume = Math.min(FlxG.sound.music.volume + 0.5 * elapsed, 0.8);
 
 		if (!selectedSomethin)
 		{
-			if (controls.UI_UP_P)
+			if (curColumn == LEFT && trophyItem != null && (controls.UI_UP_P || controls.UI_DOWN_P))
+			{
+				setLeft(leftItem == guideItem ? trophyItem : guideItem);
+				changeItem();
+			}
+			else if (controls.UI_UP_P)
 				changeItem(-1);
-
-			if (controls.UI_DOWN_P)
+			else if (controls.UI_DOWN_P)
 				changeItem(1);
 
 			var allowMouse:Bool = allowMouse;
@@ -212,6 +272,9 @@ class MainMenuState extends MusicBeatState
 					case RIGHT:
 						selectedItem = rightItem;
 				}
+
+				if(FlxG.mouse.overlaps(guideItem)) setLeft(guideItem);
+				else if(trophyItem != null && FlxG.mouse.overlaps(trophyItem)) setLeft(trophyItem);
 
 				if(leftItem != null && FlxG.mouse.overlaps(leftItem))
 				{
@@ -331,6 +394,8 @@ class MainMenuState extends MusicBeatState
 				{
 					switch (option)
 					{
+						case 'guide':
+							openGuide(item);
 						case 'story_mode':
 							MusicBeatState.switchState(new StoryMenuState());
 						case 'freeplay':

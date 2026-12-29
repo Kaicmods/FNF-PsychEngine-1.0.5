@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextureAtlas imagePath="menu_letters.png">
+<SubTexture name="u97" x="0" y="0" width="44" height="108"/>
+<SubTexture name="u98" x="46" y="0" width="40" height="108"/>
+<SubTexture name="u99" x="88" y="0" width="41" height="108"/>
+<SubTexture name="u100" x="131" y="0" width="40" height="108"/>
+<SubTexture name="u101" x="173" y="0" width="42" height="108"/>
+<SubTexture name="u102" x="217" y="0" width="37" height="108"/>
+<SubTexture name="u103" x="256" y="0" width="41" height="108"/>
+<SubTexture name="u104" x="299" y="0" width="39" height="108"/>
+<SubTexture name="u105" x="340" y="0" width="27" height="108"/>
+<SubTexture name="u106" x="369" y="0" width="38" height="108"/>
+<SubTexture name="u107" x="409" y="0" width="43" height="108"/>
+<SubTexture name="u108" x="454" y="0" width="25" height="108"/>
+<SubTexture name="u109" x="481" y="0" width="47" height="108"/>
+<SubTexture name="u110" x="530" y="0" width="37" height="108"/>
+<SubTexture name="u111" x="569" y="0" width="40" height="108"/>
+<SubTexture name="u112" x="611" y="0" width="38" height="108"/>
+<SubTexture name="u113" x="651" y="0" width="43" height="108"/>
+<SubTexture name="u114" x="696" y="0" width="36" height="108"/>
+<SubTexture name="u115" x="734" y="0" width="38" height="108"/>
+<SubTexture name="u116" x="774" y="0" width="38" height="108"/>
+<SubTexture name="u117" x="814" y="0" width="40" height="108"/>
+<SubTexture name="u118" x="856" y="0" width="41" height="108"/>
+<SubTexture name="u119" x="899" y="0" width="48" height="108"/>
+<SubTexture name="u120" x="949" y="0" width="42" height="108"/>
+<SubTexture name="u121" x="0" y="108" width="43" height="108"/>
+<SubTexture name="u122" x="45" y="108" width="45" height="108"/>
+<SubTexture name="u231" x="92" y="108" width="41" height="108"/>
+<SubTexture name="u245" x="135" y="108" width="40" height="108"/>
+<SubTexture name="u227" x="177" y="108" width="44" height="108"/>
+<SubTexture name="u241" x="223" y="108" width="37" height="108"/>
+<SubTexture name="u225" x="262" y="108" width="44" height="108"/>
+<SubTexture name="u233" x="308" y="108" width="42" height="108"/>
+<SubTexture name="u237" x="352" y="108" width="27" height="108"/>
+<SubTexture name="u243" x="381" y="108" width="40" height="108"/>
+<SubTexture name="u250" x="423" y="108" width="40" height="108"/>
+<SubTexture name="u234" x="465" y="108" width="42" height="108"/>
+</TextureAtlas>

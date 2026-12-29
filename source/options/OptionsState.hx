@@ -8,7 +8,6 @@ class OptionsState extends MusicBeatState
 	var options:Array<String> = [
 		'Note Colors',
 		'HUD Editor',
-		'Fan Guide',
 		'Controls',
 		'Adjust Delay and Combo',
 		'Graphics',
@@ -26,8 +25,6 @@ class OptionsState extends MusicBeatState
 		{
 			case 'Note Colors':
 				openSubState(new options.NotesColorSubState());
-			case 'Fan Guide':
-				openSubState(new options.GuideSubState());
 			case 'HUD Editor':
 				openSubState(new options.HudEditorSubState());
 			case 'Controls':
