@@ -9,7 +9,7 @@ import sys.FileSystem;
 import sys.io.File;
 #end
 
-// Versão reduzida (75% / 50%) das imagens de personagens com XML (Sparrow).
+// Versão reduzida (75% / 50%) de Sparrow (PNG+XML), PNG estático e Animate Atlas (spritemap).
 class LowSprites
 {
 	public static function factor():Float
@@ -70,7 +70,9 @@ class LowSprites
 		#if sys
 		try
 		{
-			return reduce(path(image, '.png'), factor());
+			var g:FlxGraphic = reduce(path(image, '.png'), factor());
+			if(g != null) reduced++;
+			return g;
 		}
 		catch(e:Dynamic)
 		{
@@ -139,6 +141,7 @@ class LowSprites
 					if(result < 1 && StringTools.endsWith(name.toLowerCase(), 'ht')) result = 1; // height
 					node.set(name, Std.string(result));
 				}
+			reduced++;
 			return FlxAtlasFrames.fromSparrow(graphic, xml.toString());
 		}
 		catch(e:Dynamic)
@@ -146,4 +149,142 @@ class LowSprites
 		#end
 		return null;
 	}
+
+
+	// --- Animate Atlas (ex.: spraycanAtlas do weekend1) ---
+
+	public static function canUseAtlas(folder:String):Bool
+	{
+		#if sys
+		if(factor() >= 1 || folder == null) return false;
+		for (i in 0...10)
+		{
+			var st:String = (i == 0) ? '' : '$i';
+			var png:String = path('$folder/spritemap$st', '.png');
+			var json:String = path('$folder/spritemap$st', '.json');
+			if(FileSystem.exists(png) && FileSystem.exists(json)) return true;
+		}
+		return false;
+		#else
+		return false;
+		#end
+	}
+
+	/**
+	 * Devolve graphic reduzido + spritemap JSON com coordenadas escaladas.
+	 * animationJson fica intacto (só tempos/símbolos).
+	 * Se falhar, devolve null e o Paths usa o atlas original.
+	 */
+	public static function loadAtlas(folder:String):Null<{graphic:FlxGraphic, spriteJson:String, animationJson:String, imageKey:String}>
+	{
+		#if sys
+		if(factor() >= 1) return null;
+		try
+		{
+			var q:Float = factor();
+			var imageKey:String = null;
+			var jsonPath:String = null;
+			var pngPath:String = null;
+
+			for (i in 0...10)
+			{
+				var st:String = (i == 0) ? '' : '$i';
+				var tryPng:String = path('$folder/spritemap$st', '.png');
+				var tryJson:String = path('$folder/spritemap$st', '.json');
+				if(FileSystem.exists(tryPng) && FileSystem.exists(tryJson))
+				{
+					pngPath = tryPng;
+					jsonPath = tryJson;
+					imageKey = '$folder/spritemap$st';
+					break;
+				}
+			}
+			if(pngPath == null) return null;
+
+			var graphic:FlxGraphic = reduce(pngPath, q);
+			if(graphic == null) return null;
+
+			var raw:String = File.getContent(jsonPath);
+			// remove BOM se tiver
+			if(StringTools.startsWith(raw, '\uFEFF')) raw = raw.substr(1);
+			var data:Dynamic = haxe.Json.parse(raw);
+
+			scaleAtlasJson(data, q);
+
+			var animPath:String = path('$folder/Animation', '.json');
+			var animationJson:String = FileSystem.exists(animPath) ? File.getContent(animPath) : null;
+
+			reduced++;
+			return {
+				graphic: graphic,
+				spriteJson: haxe.Json.stringify(data),
+				animationJson: animationJson,
+				imageKey: imageKey
+			};
+		}
+		catch(e:Dynamic)
+		{
+			trace('LowSprites atlas: falha em $folder: $e');
+		}
+		#end
+		return null;
+	}
+
+	#if sys
+	static function scaleAtlasJson(data:Dynamic, q:Float)
+	{
+		if(data == null) return;
+
+		// formato Adobe Animate: ATLAS.SPRITES[].SPRITE {x,y,w,h}
+		var atlas:Dynamic = Reflect.field(data, 'ATLAS');
+		if(atlas != null)
+		{
+			var sprites:Array<Dynamic> = Reflect.field(atlas, 'SPRITES');
+			if(sprites != null)
+				for (entry in sprites)
+				{
+					var sp:Dynamic = Reflect.field(entry, 'SPRITE');
+					if(sp == null) sp = entry;
+					scaleRect(sp, q);
+				}
+		}
+
+		// meta.size
+		var meta:Dynamic = Reflect.field(data, 'meta');
+		if(meta != null)
+		{
+			var size:Dynamic = Reflect.field(meta, 'size');
+			if(size != null)
+			{
+				if(Reflect.hasField(size, 'w')) Reflect.setField(size, 'w', Math.max(1, Math.round(numField(size, 'w') * q)));
+				if(Reflect.hasField(size, 'h')) Reflect.setField(size, 'h', Math.max(1, Math.round(numField(size, 'h') * q)));
+				if(Reflect.hasField(size, 'width')) Reflect.setField(size, 'width', Math.max(1, Math.round(numField(size, 'width') * q)));
+				if(Reflect.hasField(size, 'height')) Reflect.setField(size, 'height', Math.max(1, Math.round(numField(size, 'height') * q)));
+			}
+		}
+	}
+
+	static function scaleRect(sp:Dynamic, q:Float)
+	{
+		for (name in ['x', 'y', 'w', 'h', 'width', 'height', 'frameX', 'frameY', 'frameWidth', 'frameHeight'])
+			if(Reflect.hasField(sp, name))
+			{
+				var v:Float = numField(sp, name) * q;
+				var rounded:Int = Math.round(v);
+				if(rounded < 1 && (name == 'w' || name == 'h' || name == 'width' || name == 'height' || name == 'frameWidth' || name == 'frameHeight'))
+					rounded = 1;
+				Reflect.setField(sp, name, rounded);
+			}
+	}
+
+	static function numField(obj:Dynamic, name:String):Float
+	{
+		var v:Dynamic = Reflect.field(obj, name);
+		if(v == null) return 0;
+		if(Std.isOfType(v, Float) || Std.isOfType(v, Int)) return v;
+		var p:Float = Std.parseFloat(Std.string(v));
+		return Math.isNaN(p) ? 0 : p;
+	}
+	#end
+
 }

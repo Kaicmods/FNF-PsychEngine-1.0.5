@@ -513,6 +513,19 @@ class Paths
 		if(Std.isOfType(folderOrImg, String))
 		{
 			var originalPath:String = folderOrImg;
+
+			// Sprite Quality: reduz spritemap de Animate Atlas (spraycanAtlas, etc.)
+			if(backend.LowSprites.canUseAtlas(originalPath))
+			{
+				var low = backend.LowSprites.loadAtlas(originalPath);
+				if(low != null)
+				{
+					spr.loadAtlasEx(low.graphic, low.spriteJson, low.animationJson);
+					return;
+				}
+				backend.LowSprites.addSkipped(originalPath);
+			}
+
 			for (i in 0...10)
 			{
 				var st:String = '$i';

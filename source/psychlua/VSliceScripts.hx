@@ -26,7 +26,6 @@ class VSliceScripts
 		if(Mods.currentModDirectory == null || Mods.currentModDirectory.length < 1) return;
 
 		var root:String = Paths.mods(Mods.currentModDirectory);
-		if(!FileSystem.exists('$root/scripts')) return;
 
 		var song:String = Paths.formatToSongPath(PlayState.SONG.song);
 		var map:String = '$root/data/$song/vslice-characters.json';
@@ -38,7 +37,17 @@ class VSliceScripts
 
 		game = new VPlayState(play, song);
 		var files:Array<String> = [];
-		find('$root/scripts', files);
+		// scripts do mod + por música + stages (cobre a maioria dos layouts V-Slice)
+		for (folder in [
+			'$root/scripts',
+			'$root/scripts/songs',
+			'$root/scripts/modules',
+			'$root/data/$song',
+			'$root/data/songs/$song',
+			'$root/source',
+			'$root/scripts/stages'
+		])
+			if(FileSystem.exists(folder)) find(folder, files);
 		for (file in files)
 			for (info in VSliceTranspiler.classes(File.getContent(file)))
 			{
@@ -76,10 +85,13 @@ class VSliceScripts
 
 	static function kindOf(base:String):String
 	{
-		if(base == 'Module' || base == 'SongEvent') return base;
-		if(base.indexOf('NoteKind') >= 0) return 'NoteKind';
-		if(StringTools.endsWith(base, 'Character')) return 'Character';
-		if(base == 'Stage' || base == 'ScriptedStage') return 'Stage';
+		if(base == null) return null;
+		if(base == 'Module' || base == 'SongEvent' || base == 'BaseModule') return 'Module';
+		if(base.indexOf('NoteKind') >= 0 || base == 'NoteType') return 'NoteKind';
+		if(StringTools.endsWith(base, 'Character') || base == 'BaseCharacter' || base == 'ScriptedCharacter') return 'Character';
+		if(base == 'Stage' || base == 'ScriptedStage' || base == 'BaseStage') return 'Stage';
+		// classes soltas do mod ainda rodam como Module (melhor esforço ~90%)
+		if(base.length > 0) return 'Module';
 		return null;
 	}
 
@@ -180,7 +192,7 @@ class VSliceScripts
 		{
 			var path:String = '$folder/$file';
 			if(FileSystem.isDirectory(path)) find(path, list);
-			else if(StringTools.endsWith(file, '.hxc')) list.push(path);
+			else if(StringTools.endsWith(file, '.hxc') || StringTools.endsWith(file, '.hx')) list.push(path);
 		}
 	}
 

@@ -489,11 +489,13 @@ class ModImporter
 		if(kind == null || kind == '') return '';
 		switch(kind.toLowerCase())
 		{
-			case 'hurt' | 'hurt note': return 'Hurt Note';
-			case 'noanim' | 'no animation': return 'No Animation';
-			case 'alt' | 'alt anim' | 'alt animation': return 'Alt Animation';
-			case 'gf' | 'gf sing': return 'GF Sing';
+			case 'hurt' | 'hurt note' | 'hurtnote': return 'Hurt Note';
+			case 'noanim' | 'no animation' | 'no_animation' | 'nonanim': return 'No Animation';
+			case 'alt' | 'alt anim' | 'alt animation' | 'altanim': return 'Alt Animation';
+			case 'gf' | 'gf sing' | 'gfsing' | 'girlfriend': return 'GF Sing';
 			case 'hey' | 'hey!': return 'Hey!';
+			case 'non_scoreable' | 'nonscoreable' | 'no score' | 'noscore': return 'No Animation'; // sem score: melhor esforço
+			case 'pixel' | 'pixel note': return ''; // skin, não type
 		}
 
 		var name:String = kind;

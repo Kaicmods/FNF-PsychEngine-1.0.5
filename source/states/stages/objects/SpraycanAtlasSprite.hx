@@ -29,7 +29,9 @@ class SpraycanAtlasSprite extends FlxSpriteGroup
 		add(canAtlas);
 
 		explosion = new FlxSprite(x - 25, y - 450);
-		explosion.frames = Paths.getSparrowAtlas('spraypaintExplosionEZ');
+		// Sprite Quality também na explosão (Sparrow)
+		var lowFrames = backend.LowSprites.canUse('spraypaintExplosionEZ') ? backend.LowSprites.load('spraypaintExplosionEZ') : null;
+		explosion.frames = lowFrames != null ? lowFrames : Paths.getSparrowAtlas('spraypaintExplosionEZ');
 		explosion.animation.addByPrefix('idle', 'explosion round 1 short0', 24, false);
 		explosion.animation.finishCallback = (name:String) -> explosion.visible = explosion.active = false;
 		explosion.visible = explosion.active = false;

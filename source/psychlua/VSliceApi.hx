@@ -80,15 +80,51 @@ class VPlayState
 	public var scoreText(get, never):Dynamic;
 	public var health(get, set):Float;
 	public var cameraBopMultiplier(get, set):Float;
+	public var songScore(get, set):Int;
+	public var songMisses(get, set):Int;
+	public var combo(get, never):Int;
+	public var defaultCamZoom(get, set):Float;
+	public var paused(get, never):Bool;
+	public var boyfriend(get, never):VCharacter;
+	public var dad(get, never):VCharacter;
+	public var gf(get, never):VCharacter;
+	public var conductor:VConductor = new VConductor();
 
 	public function new(play:PlayState, song:String)
 	{
 		this.play = play;
-		currentSong = {id: song};
+		currentSong = {id: song, songName: song, difficulty: PlayState.storyDifficulty};
 		currentStage = new VStage(this, play);
 		healthBar = new VHealthBar(play);
 		opponentStrumline = new VStrumline(play.opponentStrums);
 		playerStrumline = new VStrumline(play.playerStrums);
+	}
+
+	function get_songScore() return play.songScore;
+	function set_songScore(v:Int) return play.songScore = v;
+	function get_songMisses() return play.songMisses;
+	function set_songMisses(v:Int) return play.songMisses = v;
+	function get_combo() return play.combo;
+	function get_defaultCamZoom() return play.defaultCamZoom;
+	function set_defaultCamZoom(v:Float) return play.defaultCamZoom = v;
+	function get_paused() return play.paused;
+	function get_boyfriend() return new VCharacter(this, null, null, 'bf');
+	function get_dad() return new VCharacter(this, null, null, 'dad');
+	function get_gf() return play.gf == null ? null : new VCharacter(this, null, null, 'gf');
+
+	public function cameraFollow(x:Float, y:Float)
+	{
+		if(play.camFollow != null) play.camFollow.setPosition(x, y);
+	}
+
+	public function triggerEvent(name:String, ?v1:String, ?v2:String)
+		play.triggerEvent(name, v1 == null ? '' : v1, v2 == null ? '' : v2, backend.Conductor.songPosition);
+
+	public function endSong() play.endSong();
+	public function pause()
+	{
+		// openPauseMenu é privado no PlayState — só marca a pausa se já não estiver
+		if(!play.paused) play.persistentUpdate = false;
 	}
 
 	function get_camGame() return play.camGame;

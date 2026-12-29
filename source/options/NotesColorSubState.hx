@@ -19,7 +19,7 @@ class NotesColorSubState extends MusicBeatSubstate
 	var curSelectedMode:Int = 0;
 	var curSelectedNote:Int = 0;
 	var onPixel:Bool = false;
-	var keys:Int = 4; // ALT troca: 4..9, 1..3
+	var keys:Int = 4; // Q: -1 tecla, E: +1 tecla (1..9)
 	var keysText:FlxText;
 
 	// direção (sprite) da pista quando há "keys" teclas
@@ -40,7 +40,7 @@ class NotesColorSubState extends MusicBeatSubstate
 
 	function updateKeysText()
 	{
-		keysText.text = 'NOTES ${keys}K\n' + Language.getPhrase('color_keys_help', 'Q: previous note   E: next note   ALT: number of keys');
+		keysText.text = 'NOTES ${keys}K\n' + Language.getPhrase('color_keys_help', 'LEFT/RIGHT: note   Q: -1 key   E: +1 key');
 	}
 	var dataArray:Array<Array<FlxColor>>;
 
@@ -212,9 +212,10 @@ class NotesColorSubState extends MusicBeatSubstate
 		NUMPADSEVEN => '7', NUMPADEIGHT => '8', NUMPADNINE => '9', A => 'A', B => 'B', C => 'C', D => 'D', E => 'E', F => 'F'];
 
 	override function update(elapsed:Float) {
-		if(FlxG.keys.justPressed.ALT && hexTypeNum < 0) // ALT: 1K a 9K
+		// Q: -1 tecla, E: +1 tecla (só quando não está digitando hex)
+		if(hexTypeNum < 0 && (FlxG.keys.justPressed.Q || FlxG.keys.justPressed.E))
 		{
-			keys = keys % 9 + 1;
+			keys = FlxMath.wrap(keys + (FlxG.keys.justPressed.E ? 1 : -1), 1, 9);
 			curSelectedNote = 0;
 			spawnNotes();
 			updateNotes(true);
@@ -344,11 +345,11 @@ class NotesColorSubState extends MusicBeatSubstate
 				if(controls.UI_LEFT_P) add = -1;
 				else if(controls.UI_RIGHT_P) add = 1;
 			}
-			// Q / E: nota anterior / próxima
-			if(FlxG.keys.justPressed.Q || FlxG.keys.justPressed.E)
+			// [ / ]: nota anterior / próxima (Q/E agora mudam o número de teclas)
+			if(FlxG.keys.justPressed.LBRACKET || FlxG.keys.justPressed.RBRACKET)
 			{
 				onModeColumn = false;
-				changeSelectionNote(FlxG.keys.justPressed.E ? 1 : -1);
+				changeSelectionNote(FlxG.keys.justPressed.RBRACKET ? 1 : -1);
 			}
 
 			if(analogY == 0 && !changedToController && (controls.UI_UP_P || controls.UI_DOWN_P))

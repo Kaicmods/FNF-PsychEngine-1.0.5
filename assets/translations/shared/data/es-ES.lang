@@ -175,13 +175,23 @@ guide_body_0: "TAB: abre la búsqueda. Escribe parte del nombre de la canción o
 guide_title_1: "FAVORITAS Y FILTROS"
 guide_body_1: "F: marca la canción como favorita (pulsa otra vez para quitarla).\n\nF1: cambia el filtro: TODAS, FAVORITAS, RECIENTES (las últimas 20 jugadas) y luego cada mod."
 guide_title_2: "MANIA (1K–9K)"
-guide_body_2: "En freeplay pulsa CTRL y cambia Mania para elegir de 1 a 9 teclas. Fuera de 4K el chart se reorganiza solo.\n\nTeclas: Options > Controls, pulsa ALT para ver cada modo.\n\nColores: Options > Note Colors, pulsa ALT para pasar de 4K a los otros modos. Izquierda/derecha elige la nota, arriba/abajo el color, SHIFT + arriba/abajo ajusta el tono."
+guide_body_2: "• CTRL en Freeplay → cambia Mania (1 a 9 teclas)\n• Fuera de 4K el chart se reorganiza solo\n\nTeclas: Options → Controls → Q (-1) / E (+1)\nColores: Options → Note Colors → Q (-1) / E (+1)\n    ←/→ nota   ↑/↓ color   SHIFT+↑/↓ tono"
 guide_title_3: "MODIFICADORES Y PRÁCTICA"
 guide_body_3: "Play as Opponent: tocas las notas del oponente.\nMirror Notes: izquierda pasa a derecha.\nRandom Notes: mezcla los carriles.\n\nPractice Mode: no mueres y puedes usar F6 (inicio del tramo), F7 (fin), F8 (borrar) y F9/F10 (velocidad). La pantalla muestra dónde más fallaste."
 guide_title_4: "REPLAYS"
 guide_body_4: "• Termina una canción con teclado desde el inicio\n  (sin Practice, Botplay, Mirror ni Random)\n• El replay se guarda solo\n• Para verlo: misma canción + F3"
 guide_title_5: "MODS (PSYCH, V-SLICE, CODENAME)"
-guide_body_5: "• Instalar: menú de mods → arrastra carpeta o .zip\n• E — exporta el mod a la carpeta exports\n\nV-Slice / Codename:\n• Charts, personajes y stages se convierten solos\n• Soporta sparrow, multisparrow y Animate Atlas\n• Scripts .hxc / .hx de V-Slice NO se convierten\n\nLos mods globales no ejecutan scripts en canciones de otros mods"
+guide_body_5: "• Instalar: menú mods → arrastra carpeta o .zip
+• E — exporta el mod a exports
+
+V-Slice (~90%):
+• Charts, variaciones, personajes (sparrow/atlas)
+• Stages, props, weeks/levels
+• Eventos: cámara, zoom, anim, scroll, char, flash
+• Scripts .hxc/.hx vía transpiler
+• Note kinds oficiales mapeados
+
+Limitado: cutscenes complejas y scripts muy avanzados"
 guide_title_6: "RENDIMIENTO"
 guide_body_6: "Options > Graphics:\nSprite Quality: imágenes más pequeñas de personajes y escenarios usan menos memoria (se ven más borrosas).\nFramerate: hasta 1000. Es un límite, el PC llega hasta donde puede.\nApagar Shaders y activar Low Quality ayuda en PCs débiles.\n\nF5 en la pausa recarga la canción."
 guide_title_7: "HUD, PANTALLA Y EDITORES"
@@ -189,7 +199,7 @@ guide_body_7: "Options > HUD Editor: arrastra las notas, la barra de vida, la pu
 hud_opp: "NOTAS DEL OPONENTE"
 hud_player: "TUS NOTAS"
 hud_help: "Arrastra cualquier elemento con el ratón\nRESET: normal     BACK: guardar"
-mania_help: "IZQUIERDA/DERECHA: nota   ARRIBA/ABAJO: color   SHIFT+ARRIBA/ABAJO: tono\nALT: siguiente modo   RESET: normal   BACK: volver"
+mania_help: "IZQUIERDA/DERECHA: nota   ARRIBA/ABAJO: color   SHIFT+ARRIBA/ABAJO: tono\nQ: -1 tecla   E: +1 tecla   RESET: normal   BACK: volver"
 storyname_week5: "NEVADA ROJA"
 storyname_week6: "simulador de citas ft. moawling"
 storyname_weekend1: "Deudas Vencidas"
@@ -287,7 +297,7 @@ description_rating_offset: "Cambia qué tan antes o después hay que pulsar para
 description_safe_frames: "Margen para acertar antes o después."
 guide_footer: "←  página {1}/{2}  →          ESC cierra"
 lib_best: "MEJOR"
-color_keys_help: "Q: nota anterior   E: nota siguiente   ALT: número de teclas"
+color_keys_help: "IZQUIERDA/DERECHA: nota   Q: -1 tecla   E: +1 tecla"
 setting_launch_in_fullscreen: "Abrir en Pantalla Completa"
 description_launch_in_fullscreen: "El juego abre en pantalla completa."
 setting_auto-save_replays: "Guardar Replays Automáticamente"

@@ -45,9 +45,9 @@ class ControlsSubState extends MusicBeatSubstate
 	];
 	var curMania:Int = 4;
 	var noteRows:Int = 4;
-	function swapMania()
+	function swapMania(delta:Int = 1)
 	{
-		curMania = curMania % 9 + 1;
+		curMania = FlxMath.wrap(curMania + delta, 1, 9);
 		var binds:Array<String> = backend.Mania.binds(curMania);
 		var rows:Array<Dynamic> = [];
 		for (i in 0...curMania)
@@ -312,7 +312,9 @@ class ControlsSubState extends MusicBeatSubstate
 				return;
 			}
 			if(FlxG.keys.justPressed.CONTROL || FlxG.gamepads.anyJustPressed(LEFT_SHOULDER) || FlxG.gamepads.anyJustPressed(RIGHT_SHOULDER)) swapMode();
-			if(FlxG.keys.justPressed.ALT) swapMania();
+			// Q: -1 tecla, E: +1 tecla
+			if(FlxG.keys.justPressed.Q) swapMania(-1);
+			if(FlxG.keys.justPressed.E) swapMania(1);
 
 			if(FlxG.keys.justPressed.LEFT || FlxG.keys.justPressed.RIGHT || FlxG.gamepads.anyJustPressed(DPAD_LEFT) || FlxG.gamepads.anyJustPressed(DPAD_RIGHT) ||
 				FlxG.gamepads.anyJustPressed(LEFT_STICK_DIGITAL_LEFT) || FlxG.gamepads.anyJustPressed(LEFT_STICK_DIGITAL_RIGHT)) updateAlt(true);

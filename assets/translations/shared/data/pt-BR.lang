@@ -335,13 +335,23 @@ guide_body_0: "• TAB — busca por nome da música ou do mod\n• Barra à dir
 guide_title_1: "FAVORITAS E FILTROS"
 guide_body_1: "• F — marca / desmarca favorita\n• F1 — troca o filtro:\n    TODAS → FAVORITAS → RECENTES (últimas 20)\n    e em seguida cada mod instalado"
 guide_title_2: "MANIA (1K–9K)"
-guide_body_2: "• CTRL no Freeplay → altere Mania (1 a 9 teclas)\n• Fora do 4K o chart é reorganizado automaticamente\n\nTeclas: Options → Controls → ALT troca o modo\nCores: Options → Note Colors → ALT sai do 4K\n    ←/→ nota   ↑/↓ cor   SHIFT+↑/↓ tom"
+guide_body_2: "• CTRL no Freeplay → altere Mania (1 a 9 teclas)\n• Fora do 4K o chart é reorganizado automaticamente\n\nTeclas: Options → Controls → Q (-1) / E (+1)\nCores: Options → Note Colors → Q (-1) / E (+1)\n    ←/→ nota   ↑/↓ cor   SHIFT+↑/↓ tom"
 guide_title_3: "MODIFICADORES E TREINO"
 guide_body_3: "No menu CTRL:\n• Play as Opponent — toca as notas do rival\n• Mirror Notes — espelha as pistas\n• Random Notes — embaralha as setas\n\nPractice Mode:\n• F6 / F7 — início e fim do loop\n• F8 — limpa o loop\n• F9 / F10 — velocidade (0.5x–2x)\n• A tela marca o trecho com mais erros"
 guide_title_4: "REPLAYS"
 guide_body_4: "• Termine uma música no teclado desde o início\n  (sem Practice, Botplay, Mirror ou Random)\n• O replay é salvo automaticamente\n• Para assistir: mesma música + F3"
 guide_title_5: "MODS (PSYCH, V-SLICE, CODENAME)"
-guide_body_5: "• Instalar: menu de mods → arraste pasta ou .zip\n• E — exporta o mod para a pasta exports\n\nV-Slice / Codename:\n• Charts, personagens e stages convertem sozinhos\n• Suporta sparrow, multisparrow e Animate Atlas\n• Scripts .hxc / .hx do V-Slice NÃO são convertidos\n\nMods globais não rodam scripts em músicas de outros mods"
+guide_body_5: "• Instalar: menu de mods → arraste pasta ou .zip
+• E — exporta o mod para exports
+
+V-Slice (~90%):
+• Charts, variações, personagens (sparrow/atlas)
+• Stages, props, weeks/levels
+• Eventos: câmera, zoom, anim, scroll, char, flash
+• Scripts .hxc/.hx via transpiler (Modules, NoteKind, Stage)
+• Note kinds oficiais mapeados
+
+Ainda limitado: cutscenes complexas e scripts muito avançados"
 guide_title_6: "DESEMPENHO"
 guide_body_6: "Options → Graphics:\n• Sprite Quality — menos memória (mais borroso)\n• Framerate — limite (até 1000)\n• Desligue Shaders + ligue Low Quality em PC fraco\n\n• F5 na pausa — recarrega a música\n• Lista do Freeplay fica em cache após a 1ª abertura"
 guide_title_7: "HUD, TELA E EDITORES"
@@ -349,10 +359,10 @@ guide_body_7: "• Options → HUD Editor — arraste notas, vida, score e timer
 hud_opp: "NOTAS DO OPONENTE"
 hud_player: "SUAS NOTAS"
 hud_help: "Arraste qualquer item com o mouse\nRESET: padrão     BACK: salvar"
-mania_help: "ESQUERDA/DIREITA: nota   CIMA/BAIXO: cor   SHIFT+CIMA/BAIXO: tom\nALT: próximo modo   RESET: padrão   BACK: voltar"
+mania_help: "ESQUERDA/DIREITA: nota   CIMA/BAIXO: cor   SHIFT+CIMA/BAIXO: tom\nQ: -1 tecla   E: +1 tecla   RESET: padrão   BACK: voltar"
 guide_footer: "←  página {1}/{2}  →          ESC fecha"
 lib_best: "MELHOR"
-color_keys_help: "Q: nota anterior   E: próxima nota   ALT: número de teclas"
+color_keys_help: "ESQUERDA/DIREITA: nota   Q: -1 tecla   E: +1 tecla"
 setting_launch_in_fullscreen: "Abrir em Tela Cheia"
 description_launch_in_fullscreen: "O jogo abre em tela cheia."
 setting_auto-save_replays: "Salvar Replays Automaticamente"

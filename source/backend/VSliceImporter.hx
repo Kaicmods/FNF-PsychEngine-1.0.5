@@ -422,7 +422,50 @@ class VSliceImporter
 				case 'ScrollSpeed':
 					ModImporter.addEvent(root, events, time, 'Change Scroll Speed', Std.string(num(value.scroll, 1)),
 						Std.string(num(value.duration, 4) * step));
-				case 'SetCameraBop' | 'SetHealthIcon':
+				case 'SetCameraBop':
+					// intensity + frequency → Camera Follow strength approx
+					ModImporter.addEvent(root, events, time, 'Camera Follow Pos', '', '');
+					ModImporter.addEvent(root, events, time, 'Set Camera Bop',
+						Std.string(num(Reflect.field(value, 'intensity'), 1)),
+						Std.string(num(Reflect.field(value, 'rate'), 1)));
+				case 'SetHealthIcon':
+					var charId:String = value == null ? '' : Std.string(Reflect.field(value, 'char') == null ? Reflect.field(value, 'character') : Reflect.field(value, 'char'));
+					var iconId:String = value == null ? '' : Std.string(Reflect.field(value, 'id') == null ? Reflect.field(value, 'icon') : Reflect.field(value, 'id'));
+					ModImporter.addEvent(root, events, time, 'Change Icon', charId, iconId);
+				case 'ChangeCharacter' | 'SetCharacter':
+					var slot:String = 'dad';
+					var next:String = '';
+					if(value != null)
+					{
+						var target:String = Std.string(Reflect.field(value, 'target') == null ? Reflect.field(value, 'char') : Reflect.field(value, 'target'));
+						next = Std.string(Reflect.field(value, 'character') == null ? Reflect.field(value, 'id') : Reflect.field(value, 'character'));
+						slot = switch(target)
+						{
+							case 'bf' | 'boyfriend' | 'player' | '0': 'bf';
+							case 'gf' | 'girlfriend' | '2': 'gf';
+							default: 'dad';
+						}
+					}
+					ModImporter.addEvent(root, events, time, 'Change Character', slot, next);
+				case 'FlashCamera' | 'Flash':
+					ModImporter.addEvent(root, events, time, 'Add Camera Zoom', '0.015', '0.03');
+					ModImporter.addEvent(root, events, time, 'Screen Flash',
+						Std.string(num(value == null ? null : Reflect.field(value, 'duration'), 0.5)),
+						value == null || Reflect.field(value, 'color') == null ? 'FFFFFF' : Std.string(Reflect.field(value, 'color')));
+				case 'FadeCamera' | 'Fade':
+					ModImporter.addEvent(root, events, time, 'Camera Fade',
+						Std.string(num(value == null ? null : Reflect.field(value, 'duration'), 1)),
+						value == null || Reflect.field(value, 'color') == null ? '000000' : Std.string(Reflect.field(value, 'color')));
+				case 'SetProperty' | 'PropertyTween':
+					if(value != null)
+						ModImporter.addEvent(root, events, time, event.e,
+							Std.string(Reflect.field(value, 'property') == null ? Reflect.field(value, 'key') : Reflect.field(value, 'property')),
+							Std.string(Reflect.field(value, 'value') == null ? Reflect.field(value, 'to') : Reflect.field(value, 'value')));
+				case 'PlaySound' | 'Sound':
+					if(value != null)
+						ModImporter.addEvent(root, events, time, 'Play Sound',
+							Std.string(Reflect.field(value, 'sound') == null ? Reflect.field(value, 'path') : Reflect.field(value, 'sound')),
+							Std.string(num(Reflect.field(value, 'volume'), 1)));
 				default:
 					if(value != null && Reflect.hasField(value, 'v1'))
 						ModImporter.addEvent(root, events, time, event.e, Std.string(value.v1), value.v2 == null ? '' : Std.string(value.v2));
