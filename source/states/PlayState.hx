@@ -661,7 +661,8 @@ class PlayState extends MusicBeatState
 				#end
 
 				#if HSCRIPT_ALLOWED
-				if(file.toLowerCase().endsWith('.hx'))
+				// .hx de mod V-Slice não é script do Psych
+				if(file.toLowerCase().endsWith('.hx') && !FileSystem.exists(folder + '../_polymod_meta.json'))
 					initHScript(folder + file);
 				#end
 			}

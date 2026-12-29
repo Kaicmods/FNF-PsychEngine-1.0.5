@@ -32,7 +32,13 @@ class VSliceTranspiler
 			// propriedades 'var x(default, set)' viram variáveis comuns (o HScript não tem get/set)
 			body = ~/\bvar\s+([A-Za-z0-9_]+)\s*\(\s*(get|set|default|null|never)\s*,\s*(get|set|default|null|never)\s*\)/g.replace(body, 'var $1');
 			body = ~/\bfunction\s+new\s*\(/g.replace(body, 'function __new(');
-			body = ~/\bsuper\s*\.\s*[A-Za-z0-9_]+\s*\([^;]*\)\s*;/g.replace(body, '');
+			// 'null;' mantém válido um 'if (...) ...; else super.x();'
+			body = ~/\bsuper\s*\.\s*[A-Za-z0-9_]+\s*\([^;]*\)\s*;/g.replace(body, 'null;');
+			// o Flixel do Psych não tem o sinal onFrameChange
+			body = ~/((?:getNamedProp\([^()]*\)|[A-Za-z_][A-Za-z0-9_]*)(?:\??\.[A-Za-z_][A-Za-z0-9_]*)*?)\??\.animation\??\.onFrameChange\??\.add\(/g.replace(body, '__onFrame($1, ');
+			// no V-Slice o zIndex vem do próprio objeto
+			body = ~/getDad\(\)\s*\+/g.replace(body, 'getDad().zIndex +');
+			body = ~/\bhealthBarBG\s*-/g.replace(body, 'healthBarBG.zIndex -');
 			body = ~/\bsuper\s*\(\s*(['"][^'"]*['"])[^;]*;/g.replace(body, '__id = $1;');
 			body = ~/\bsuper\s*\([^;]*\)\s*;/g.replace(body, '');
 			var create:String = body.indexOf('function __new(') >= 0 ? '\n__new();\n' : '';

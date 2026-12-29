@@ -110,6 +110,7 @@ class FreeplayState extends MusicBeatState
 
 	override function create()
 	{
+		var started:Float = haxe.Timer.stamp();
 		//Paths.clearStoredMemory();
 		//Paths.clearUnusedMemory();
 		
@@ -120,8 +121,10 @@ class FreeplayState extends MusicBeatState
 		// conversão de mods V-Slice/Codename (só roda de verdade 1x por sessão)
 		backend.ModImporter.run('mods');
 		#end
+		var afterImport:Float = haxe.Timer.stamp();
 
 		WeekData.reloadWeekFiles(false);
+		var afterWeeks:Float = haxe.Timer.stamp();
 
 		#if DISCORD_ALLOWED
 		// Updating Discord Rich Presence
@@ -239,6 +242,18 @@ class FreeplayState extends MusicBeatState
 		changeSelection();
 		updateTexts();
 		super.create();
+
+		// quanto cada parte demorou, para achar o que está lento
+		#if sys
+		try
+		{
+			var total:Float = haxe.Timer.stamp() - started;
+			sys.io.File.saveContent('freeplay-tempos.txt', 'importador: ' + Math.round((afterImport - started) * 1000) + ' ms\n'
+				+ 'semanas: ' + Math.round((afterWeeks - afterImport) * 1000) + ' ms\n'
+				+ 'total: ' + Math.round(total * 1000) + ' ms\nmusicas: ' + songs.length + '\n');
+		}
+		catch(e:Dynamic) {}
+		#end
 	}
 
 	override function closeSubState()

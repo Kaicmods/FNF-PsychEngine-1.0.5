@@ -57,6 +57,7 @@ class VSliceScripts
 					expose(iris);
 					if(base == 'Stage') exposeStage(iris);
 					if(base == 'Character') exposeCharacter(iris);
+					if(base == 'NoteKind') iris.set('self', {scoreable: true}, true);
 					iris.parse(true);
 					iris.execute();
 					var id:Dynamic = iris.interp.variables.get('__id');
@@ -77,6 +78,8 @@ class VSliceScripts
 		for (script in scripts)
 			if(script.base == 'Stage' && active(script)) run(script, 'buildStage', []);
 		call('onCreate', [{}]);
+		// no V-Slice os módulos montam o HUD aqui
+		call('onStateChangeEnd', [{}]);
 		// o stage costuma aplicar shader em cada personagem que entra
 		for (script in scripts)
 			if(script.base == 'Stage' && active(script))
@@ -172,6 +175,9 @@ class VSliceScripts
 					getMustHitNote: function() return !opponent}},
 			healthChange: health, judgement: note.rating, comboCount: play.combo, eventCanceled: false
 		};
+		var cancel = function() event.eventCanceled = true;
+		event.cancel = cancel;
+		event.cancelEvent = cancel;
 
 		for (script in scripts)
 		{
@@ -181,6 +187,7 @@ class VSliceScripts
 			}
 			else if(active(script)) run(script, callback, [event]);
 		}
+		if(event.eventCanceled && callback == 'onNoteMiss') event.healthChange = 0; // erro cancelado não tira vida
 		if(event.healthChange != health) play.health += event.healthChange - health;
 	}
 
@@ -207,7 +214,25 @@ class VSliceScripts
 		iris.set('PlayState', {instance: game}, true);
 		// nomes do V-Slice usados por alguns mods
 		iris.set('OptionsState', options.OptionsState, true);
-		iris.set('GameOverSubState', substates.GameOverSubstate, true);
+		iris.set('GameOverSubState', new VGameOver(), true);
+		iris.set('PauseSubState', {musicSuffix: ''}, true);
+		iris.set('BlendMode', {ADD: openfl.display.BlendMode.ADD, MULTIPLY: openfl.display.BlendMode.MULTIPLY,
+			SCREEN: openfl.display.BlendMode.SCREEN, NORMAL: openfl.display.BlendMode.NORMAL,
+			OVERLAY: openfl.display.BlendMode.OVERLAY, SUBTRACT: openfl.display.BlendMode.SUBTRACT}, true);
+		iris.set('Save', {instance: {modOptions: modOptions}}, true);
+		iris.set('Preferences', {downscroll: backend.ClientPrefs.data.downScroll}, true);
+		iris.set('FullScreenScaleMode', {gameNotchSize: {x: 0, y: 0}}, true);
+		iris.set('IntervalShake', {shake: ignoreShake}, true);
+		iris.set('FlxTweenManager', flixel.tweens.FlxTween.FlxTweenManager, true);
+		iris.set('FlxTimerManager', flixel.util.FlxTimer.FlxTimerManager, true);
+		iris.set('FlxTextBorderStyle', {OUTLINE: flixel.text.FlxText.FlxTextBorderStyle.OUTLINE,
+			SHADOW: flixel.text.FlxText.FlxTextBorderStyle.SHADOW, NONE: flixel.text.FlxText.FlxTextBorderStyle.NONE}, true);
+		iris.set('FlxKey', {NONE: -1, fromString: function(name:String):Int return flixel.input.keyboard.FlxKey.fromString(name)}, true);
+		iris.set('FlxRect', flixel.math.FlxRect, true);
+		iris.set('__onFrame', VFrames.add, true);
+		#if (!flash && sys)
+		iris.set('DropShadowShader', VDropShadow, true);
+		#end
 		iris.set('PlayStatePlaylist', {isStoryMode: PlayState.isStoryMode, playlistSongIds: PlayState.storyPlaylist}, true);
 		iris.set('ModuleHandler', {getModule: getModule}, true);
 		iris.set('CharacterDataParser', {fetchCharacter: fetchCharacter}, true);
@@ -228,7 +253,7 @@ class VSliceScripts
 		iris.set('Conductor', {instance: new VConductor()}, true);
 		iris.set('FlxEase', flixel.tweens.FlxEase, true);
 		iris.set('FlxMath', VMath, true);
-		iris.set('FlxText', flixel.text.FlxText, true);
+		iris.set('FlxText', VText, true);
 		iris.set('FlxPoint', VPoint, true);
 		#if (!flash && sys)
 		iris.set('FlxRuntimeShader', flixel.addons.display.FlxRuntimeShader, true);
@@ -236,6 +261,10 @@ class VSliceScripts
 		iris.set('ShaderFilter', openfl.filters.ShaderFilter, true);
 		iris.set('Assets', {getText: getText, exists: FileSystem.exists}, true);
 	}
+
+	static var modOptions:Map<String, Dynamic> = new Map();
+	static function ignoreShake(target:Dynamic, ?duration:Float, ?interval:Float, ?x:Float, ?y:Float)
+		flixel.FlxG.camera.shake(0.003, duration == null ? 0.3 : duration);
 
 	static function image(key:String, ?library:String):Dynamic
 		return Paths.image(key);
@@ -294,6 +323,10 @@ class VSliceScripts
 		if(scripts.length < 1) return;
 		var value:Dynamic = value1;
 		try value = haxe.Json.parse(value1) catch(e:Dynamic) {}
+
+		var getString = function(key:String):String
+			return value == null || Reflect.field(value, key) == null ? null : Std.string(Reflect.field(value, key));
+		call('onSongEvent', [{eventData: {eventKind: name, value: value, getString: getString}}]);
 
 		for (script in scripts)
 			if(script.base == 'SongEvent' && script.id == name && script.iris.exists('handleEvent'))

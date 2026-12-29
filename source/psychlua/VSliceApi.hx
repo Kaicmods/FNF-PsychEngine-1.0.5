@@ -27,7 +27,147 @@ class VSprite extends FlxSprite
 		sprite.frames = backend.Paths.getSparrowAtlas(key);
 		return sprite;
 	}
+
+	public function makeSolidColor(width:Float, height:Float, color:Int):VSprite
+	{
+		makeGraphic(1, 1, color);
+		scale.set(width, height);
+		updateHitbox();
+		return this;
+	}
 }
+
+@:keep
+class VText extends flixel.text.FlxText
+{
+	public var zIndex:Int = 0;
+}
+
+// sons de game over / pausa com sufixo, como no V-Slice
+@:keep
+class VGameOver
+{
+	public var blueBallSuffix(default, set):String = '';
+	public var musicSuffix(default, set):String = '';
+	public var instance(get, never):Dynamic;
+	public function new() {}
+
+	function get_instance():Dynamic return substates.GameOverSubstate.instance;
+
+	function set_blueBallSuffix(value:String):String
+	{
+		var key:String = 'gameplay/gameover/fnf_loss_sfx$value';
+		if(backend.Paths.fileExists('sounds/$key.ogg', SOUND)) substates.GameOverSubstate.deathSoundName = key;
+		return blueBallSuffix = value;
+	}
+
+	function set_musicSuffix(value:String):String
+	{
+		var loop:String = 'gameplay/gameover/gameOver$value';
+		var end:String = 'gameplay/gameover/gameOverEnd$value';
+		if(backend.Paths.fileExists('music/$loop.ogg', MUSIC)) substates.GameOverSubstate.loopSoundName = loop;
+		if(backend.Paths.fileExists('music/$end.ogg', MUSIC)) substates.GameOverSubstate.endSoundName = end;
+		return musicSuffix = value;
+	}
+}
+
+@:keep
+class VFrames
+{
+	// liga a função do script ao callback de quadro, sem apagar o que já existia
+	public static function add(target:Dynamic, callback:Dynamic)
+	{
+		if(target == null) return;
+		var sprite:FlxSprite = Std.isOfType(target, VCharacter) ? (cast target : VCharacter).sprite : cast target;
+		if(sprite == null || sprite.animation == null) return;
+		var previous:Dynamic = Reflect.getProperty(sprite.animation, 'callback');
+		Reflect.setProperty(sprite.animation, 'callback', function(name:String, number:Int, index:Int)
+		{
+			if(previous != null) previous(name, number, index);
+			try Reflect.callMethod(null, callback, [name, number, index]) catch(e:Dynamic) {}
+		});
+	}
+}
+
+#if (!flash && sys)
+// versão simplificada do DropShadowShader (luz de contorno) do V-Slice
+@:keep
+class VDropShadow extends flixel.addons.display.FlxRuntimeShader
+{
+	public var color(default, set):Int = 0xFFFFFFFF;
+	public var angle(default, set):Float = 90;
+	public var attachedSprite:Dynamic;
+
+	public function new()
+	{
+		super('
+			#pragma header
+			uniform vec3 uColor;
+			uniform float uAngle;
+			uniform vec4 uBounds;
+			uniform float uBrightness;
+			uniform float uHue;
+			uniform float uContrast;
+			uniform float uSaturation;
+
+			void main()
+			{
+				vec2 uv = openfl_TextureCoordv;
+				vec4 color = flixel_texture2D(bitmap, uv);
+				vec3 rgb = color.a > 0.0 ? color.rgb / color.a : color.rgb;
+				float h = radians(uHue);
+				vec3 axis = vec3(0.57735);
+				rgb = rgb * cos(h) + cross(axis, rgb) * sin(h) + axis * dot(axis, rgb) * (1.0 - cos(h));
+				rgb = mix(vec3(dot(rgb, vec3(0.299, 0.587, 0.114))), rgb, 1.0 + uSaturation / 100.0);
+				rgb = (rgb - 0.5) * (1.0 + uContrast / 100.0) + 0.5 + uBrightness / 255.0;
+
+				float a = radians(uAngle);
+				vec2 next = uv + vec2(cos(a), -sin(a)) * 15.0 / openfl_TextureSize;
+				float alpha = 0.0;
+				if (next.x >= uBounds.x && next.y >= uBounds.y && next.x <= uBounds.z && next.y <= uBounds.w)
+					alpha = flixel_texture2D(bitmap, next).a;
+				rgb += uColor * (1.0 - alpha);
+				gl_FragColor = vec4(clamp(rgb, 0.0, 1.0) * color.a, color.a);
+			}
+		');
+		setFloatArray('uBounds', [0, 0, 1, 1]);
+		setAdjustColor(0, 0, 0, 0);
+		color = 0xFFFFFFFF;
+		angle = 90;
+	}
+
+	public function setAdjustColor(brightness:Float, hue:Float, contrast:Float, saturation:Float)
+	{
+		setFloat('uBrightness', brightness);
+		setFloat('uHue', hue);
+		setFloat('uContrast', contrast);
+		setFloat('uSaturation', saturation);
+	}
+
+	public function updateFrameInfo(frame:flixel.graphics.frames.FlxFrame)
+	{
+		if(frame == null || frame.parent == null) return;
+		var w:Float = frame.parent.width;
+		var h:Float = frame.parent.height;
+		var rotated:Bool = Std.int(frame.angle) != 0;
+		var fw:Float = rotated ? frame.frame.height : frame.frame.width;
+		var fh:Float = rotated ? frame.frame.width : frame.frame.height;
+		setFloatArray('uBounds', [frame.frame.x / w, frame.frame.y / h, (frame.frame.x + fw) / w, (frame.frame.y + fh) / h]);
+	}
+
+	function set_color(value:Int)
+	{
+		setFloatArray('uColor', [((value >> 16) & 0xFF) / 255, ((value >> 8) & 0xFF) / 255, (value & 0xFF) / 255]);
+		return color = value;
+	}
+
+	function set_angle(value:Float)
+	{
+		setFloat('uAngle', value);
+		return angle = value;
+	}
+}
+#end
 
 @:keep
 class VBackdrop extends flixel.addons.display.FlxBackdrop
@@ -162,6 +302,16 @@ class VPlayState
 	public var dad(get, never):VCharacter;
 	public var gf(get, never):VCharacter;
 	public var conductor:VConductor = new VConductor();
+	public var songEvents:Array<Dynamic> = [];
+	public var isChartingMode:Bool = false;
+	public var comboPopUps:Dynamic = {offsets: [0, 0]};
+	public var currentVariation:String = 'default';
+	public var cameraFollowPoint(get, never):Dynamic;
+	public var isGamePaused(get, never):Bool;
+	public var isGameOverState(get, never):Bool;
+	function get_cameraFollowPoint():Dynamic return play.camFollow;
+	function get_isGamePaused() return play.paused;
+	function get_isGameOverState() return play.isDead;
 
 	public function new(play:PlayState, song:String)
 	{
@@ -169,6 +319,8 @@ class VPlayState
 		currentSong = {id: song, songName: song, difficulty: PlayState.storyDifficulty};
 		currentStage = new VStage(this, play);
 		healthBar = new VHealthBar(play);
+		healthBarBG = {zIndex: 0, visible: true, alpha: 1.0, x: play.healthBar.x, y: play.healthBar.y,
+			width: play.healthBar.width, height: play.healthBar.height};
 		opponentStrumline = new VStrumline(play.opponentStrums);
 		playerStrumline = new VStrumline(play.playerStrums);
 	}
@@ -213,6 +365,7 @@ class VPlayState
 	static function depth(sprite:FlxSprite):Int
 	{
 		if(Std.isOfType(sprite, VSprite)) return (cast sprite : VSprite).zIndex;
+		if(Std.isOfType(sprite, VText)) return (cast sprite : VText).zIndex;
 		if(Std.isOfType(sprite, VBackdrop)) return (cast sprite : VBackdrop).zIndex;
 		return 0;
 	}
@@ -337,6 +490,35 @@ class VCharacter
 	public var x(get, set):Float;
 	public var y(get, set):Float;
 	public var sprite(get, never):Character;
+	public var zIndex:Int = 200;
+	public var idleSuffix(get, set):String;
+	public var holdTimer(get, set):Float;
+	public var animation(get, never):Dynamic;
+	public var frame(get, never):Dynamic;
+
+	function get_idleSuffix():String return sprite == null ? '' : sprite.idleSuffix;
+	function set_idleSuffix(value:String):String
+	{
+		if(sprite != null)
+		{
+			sprite.idleSuffix = value;
+			sprite.recalculateDanceIdle();
+		}
+		return value;
+	}
+	function get_holdTimer():Float return sprite == null ? 0 : sprite.holdTimer;
+	function set_holdTimer(value:Float):Float
+	{
+		if(sprite != null) sprite.holdTimer = value;
+		return value;
+	}
+	function get_animation():Dynamic return sprite == null ? null : sprite.animation;
+	function get_frame():Dynamic return sprite == null ? null : sprite.frame;
+
+	public function setColorTransform(rm:Float = 1, gm:Float = 1, bm:Float = 1, am:Float = 1, ro:Float = 0, go:Float = 0, bo:Float = 0, ao:Float = 0)
+	{
+		if(sprite != null) sprite.setColorTransform(rm, gm, bm, am, ro, go, bo, ao);
+	}
 
 	public function new(game:VPlayState, id:String, psychName:String, ?role:String)
 	{
@@ -426,6 +608,19 @@ class VHealthBar
 	function get_alpha() return play.healthBar.alpha;
 	function set_alpha(value:Float) return play.healthBar.alpha = value;
 
+	public var x(get, set):Float;
+	public var y(get, set):Float;
+	public var width(get, never):Float;
+	public var height(get, never):Float;
+	public var scale(get, never):flixel.math.FlxPoint;
+	function get_x() return play.healthBar.x;
+	function set_x(value:Float) return play.healthBar.x = value;
+	function get_y() return play.healthBar.y;
+	function set_y(value:Float) return play.healthBar.y = value;
+	function get_width() return play.healthBar.width;
+	function get_height() return play.healthBar.height;
+	function get_scale():flixel.math.FlxPoint return play.healthBar.scale;
+
 	public function createFilledBar(left:Int, right:Int) play.healthBar.setColors(left, right);
 	public function updateBar() {}
 }
@@ -443,6 +638,21 @@ class VStrumline
 	{
 		for (strum in strums.members) strum.alpha = value;
 		return value;
+	}
+	public var x(get, set):Float;
+	public var width(get, never):Float;
+	function get_x() return strums.length > 0 ? strums.members[0].x : 0;
+	function set_x(value:Float)
+	{
+		var move:Float = value - x;
+		for (strum in strums.members) strum.x += move;
+		return value;
+	}
+	function get_width()
+	{
+		if(strums.length < 1) return 0.0;
+		var last = strums.members[strums.length - 1];
+		return last.x + last.width - x;
 	}
 	function get_visible() return strums.visible;
 	function set_visible(value:Bool) return strums.visible = value;
