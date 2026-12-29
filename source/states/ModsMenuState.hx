@@ -885,24 +885,7 @@ class ModItem extends FlxSpriteGroup
 		this.folder = folder;
 		pack = Mods.getPack(folder);
 
-		var path:String = Paths.mods('$folder/data/settings.json');
-		if(FileSystem.exists(path))
-		{
-			try
-			{
-				//trace('trying to load settings: $folder');
-				settings = tjson.TJSON.parse(File.getContent(path));
-			}
-			catch(e:Dynamic)
-			{
-				var errorTitle = 'Mod name: ' + Mods.currentModDirectory;
-				var errorMsg = 'An error occurred: $e';
-				#if windows
-				lime.app.Application.current.window.alert(errorMsg, errorTitle);
-				#end
-				trace('$errorTitle - $errorMsg');
-			}
-		}
+		settings = psychlua.LuaUtils.loadModOptions(folder);
 
 		selectBg = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
 		selectBg.alpha = 0.8;

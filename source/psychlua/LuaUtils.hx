@@ -118,65 +118,100 @@ class LuaUtils
 		return Reflect.getProperty(instance, variable);
 	}
 
+	// Junta as opções de um mod: data/settings.lua (ou settings.json) + todo addSetting{} dos .lua do mod
+	public static function loadModOptions(folder:String):Array<Dynamic>
+	{
+		var list:Array<Dynamic> = [];
+		#if MODS_ALLOWED
+		try
+		{
+			var path:String = Paths.mods('$folder/data/settings.json');
+			#if LUA_ALLOWED
+			var luaPath:String = Paths.mods('$folder/data/settings.lua');
+			if(FileSystem.exists(luaPath))
+			{
+				path = null;
+				readLuaOptions(luaPath, list);
+			}
+			#end
+			if(path != null && FileSystem.exists(path))
+			{
+				var json:Array<Dynamic> = cast tjson.TJSON.parse(File.getContent(path));
+				for (option in json) list.push(option);
+			}
+			#if LUA_ALLOWED
+			scanLuaOptions(Paths.mods(folder), list);
+			#end
+		}
+		catch(e:Dynamic) trace('Mod $folder: $e');
+		#end
+		return list.length > 0 ? list : null;
+	}
+
+	#if (MODS_ALLOWED && LUA_ALLOWED)
+	static function scanLuaOptions(directory:String, list:Array<Dynamic>)
+	{
+		if(!FileSystem.exists(directory) || !FileSystem.isDirectory(directory)) return;
+		for (file in FileSystem.readDirectory(directory))
+		{
+			var path:String = '$directory/$file';
+			if(FileSystem.isDirectory(path)) scanLuaOptions(path, list);
+			else if(file.toLowerCase().endsWith('.lua') && !path.endsWith('data/settings.lua') && File.getContent(path).indexOf('addSetting') > -1)
+				readLuaOptions(path, list);
+		}
+	}
+
+	// roda o arquivo isolado do jogo, só para recolher as opções
+	static function readLuaOptions(path:String, list:Array<Dynamic>)
+	{
+		var lua = llua.LuaL.newstate();
+		llua.LuaL.dostring(lua, '__settings = {} function addSetting(option) __settings[#__settings + 1] = option end');
+		// erros são ignorados: funções do jogo não existem aqui
+		llua.LuaL.dostring(lua, File.getContent(path));
+
+		// settings.lua também pode só retornar a lista
+		if(path.endsWith('data/settings.lua'))
+			llua.LuaL.dostring(lua, 'local returned = (function()\n' + File.getContent(path) + '\nend)() if returned then __settings = returned end');
+
+		llua.Lua.getglobal(lua, '__settings');
+		var result:Dynamic = llua.Convert.fromLua(lua, -1);
+		llua.Lua.close(lua);
+		if(!Std.isOfType(result, Array)) return;
+
+		var found:Array<Dynamic> = cast result;
+		for (option in found)
+		{
+			if(option == null || option.save == null || option.type == null) continue;
+			if(!Lambda.exists(list, function(old:Dynamic) return old.save == option.save))
+				list.push(option);
+		}
+	}
+	#end
+
 	public static function getModSetting(saveTag:String, ?modName:String = null)
 	{
 		#if MODS_ALLOWED
 		if(FlxG.save.data.modSettings == null) FlxG.save.data.modSettings = new Map<String, Dynamic>();
 
 		var settings:Map<String, Dynamic> = FlxG.save.data.modSettings.get(modName);
-		var path:String = Paths.mods('$modName/data/settings.json');
-		if(FileSystem.exists(path))
+		if(settings == null || !settings.exists(saveTag))
 		{
-			if(settings == null || !settings.exists(saveTag))
+			if(settings == null) settings = new Map<String, Dynamic>();
+			var options:Array<Dynamic> = loadModOptions(modName);
+			if(options != null)
 			{
-				if(settings == null) settings = new Map<String, Dynamic>();
-				var data:String = File.getContent(path);
-				try
+				for (sub in options)
 				{
-					//FunkinLua.luaTrace('getModSetting: Trying to find default value for "$saveTag" in Mod: "$modName"');
-					var parsedJson:Dynamic = tjson.TJSON.parse(data);
-					for (i in 0...parsedJson.length)
+					if(sub == null || sub.save == null || settings.exists(sub.save)) continue;
+
+					if(sub.type != 'keybind' && sub.type != 'key')
 					{
-						var sub:Dynamic = parsedJson[i];
-						if(sub != null && sub.save != null && !settings.exists(sub.save))
-						{
-							if(sub.type != 'keybind' && sub.type != 'key')
-							{
-								if(sub.value != null)
-								{
-									//FunkinLua.luaTrace('getModSetting: Found unsaved value "${sub.save}" in Mod: "$modName"');
-									settings.set(sub.save, sub.value);
-								}
-							}
-							else
-							{
-								//FunkinLua.luaTrace('getModSetting: Found unsaved keybind "${sub.save}" in Mod: "$modName"');
-								settings.set(sub.save, {keyboard: (sub.keyboard != null ? sub.keyboard : 'NONE'), gamepad: (sub.gamepad != null ? sub.gamepad : 'NONE')});
-							}
-						}
+						if(sub.value != null) settings.set(sub.save, sub.value);
 					}
-					FlxG.save.data.modSettings.set(modName, settings);
+					else settings.set(sub.save, {keyboard: (sub.keyboard != null ? sub.keyboard : 'NONE'), gamepad: (sub.gamepad != null ? sub.gamepad : 'NONE')});
 				}
-				catch(e:Dynamic)
-				{
-					var errorTitle = 'Mod name: ' + Mods.currentModDirectory;
-					var errorMsg = 'An error occurred: $e';
-					#if windows
-					lime.app.Application.current.window.alert(errorMsg, errorTitle);
-					#end
-					trace('$errorTitle - $errorMsg');
-				}
+				FlxG.save.data.modSettings.set(modName, settings);
 			}
-		}
-		else
-		{
-			FlxG.save.data.modSettings.remove(modName);
-			#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
-			PlayState.instance.addTextToDebug('getModSetting: $path could not be found!', FlxColor.RED);
-			#else
-			FlxG.log.warn('getModSetting: $path could not be found!');
-			#end
-			return null;
 		}
 
 		if(settings.exists(saveTag)) return settings.get(saveTag);

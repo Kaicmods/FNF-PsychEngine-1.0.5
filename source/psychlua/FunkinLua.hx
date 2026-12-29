@@ -1528,6 +1528,8 @@ class FunkinLua {
 			#end
 		});
 
+		// as opções são lidas pelo menu; durante a música não faz nada
+		Lua_helper.add_callback(lua, "addSetting", function(option:Dynamic) {});
 		// mod settings
 		addLocalCallback("getModSetting", function(saveTag:String, ?modName:String = null) {
 			#if MODS_ALLOWED

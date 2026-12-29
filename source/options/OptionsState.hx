@@ -15,12 +15,25 @@ class OptionsState extends MusicBeatState
 		'Gameplay'
 		#if TRANSLATIONS_ALLOWED , 'Language' #end
 	];
+	// posição na lista -> pasta do mod que tem opções próprias
+	var modEntries:Map<Int, String> = new Map<Int, String>();
 	private var grpOptions:FlxTypedGroup<Alphabet>;
 	private static var curSelected:Int = 0;
 	public static var menuBG:FlxSprite;
 	public static var onPlayState:Bool = false;
 
 	function openSelectedSubstate(label:String) {
+		#if MODS_ALLOWED
+		if(modEntries.exists(curSelected))
+		{
+			var folder:String = modEntries.get(curSelected);
+			var modOptions = psychlua.LuaUtils.loadModOptions(folder);
+			if(modOptions != null)
+				openSubState(new options.ModSettingsSubState(modOptions, folder, label));
+			return;
+		}
+		#end
+
 		switch(label)
 		{
 			case 'Note Colors':
@@ -62,9 +75,22 @@ class OptionsState extends MusicBeatState
 		grpOptions = new FlxTypedGroup<Alphabet>();
 		add(grpOptions);
 
+		#if MODS_ALLOWED
+		for (folder in Mods.parseList().enabled)
+		{
+			if(psychlua.LuaUtils.loadModOptions(folder) == null)
+				continue;
+
+			var pack:Dynamic = Mods.getPack(folder);
+			modEntries.set(options.length, folder);
+			options.push(pack != null && pack.name != null ? pack.name : folder);
+		}
+		#end
+
 		for (num => option in options)
 		{
-			var optionText:Alphabet = new Alphabet(0, 0, Language.getPhrase('options_$option', option), true);
+			var name:String = modEntries.exists(num) ? option : Language.getPhrase('options_$option', option);
+			var optionText:Alphabet = new Alphabet(0, 0, name, true);
 			optionText.screenCenter();
 			optionText.y += (92 * (num - (options.length / 2))) + 45;
 			optionText.x += num % 2 == 0 ? -700 : 700; // entrada pelos lados

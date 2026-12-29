@@ -178,7 +178,7 @@ class MainMenuState extends MusicBeatState
 
 	function addLabel(item:FlxSprite, text:String, delay:Float)
 	{
-		var label:objects.MenuLabel = new objects.MenuLabel(text, item.x + item.width / 2, item.y - 58, delay);
+		var label:objects.MenuLabel = new objects.MenuLabel(text, item.x + item.width / 2, item.y - 38, delay);
 		labels.set(item, label);
 		add(label);
 	}
