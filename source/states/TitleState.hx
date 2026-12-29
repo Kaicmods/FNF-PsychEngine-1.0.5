@@ -74,6 +74,10 @@ class TitleState extends MusicBeatState
 		{
 			ClientPrefs.loadPrefs();
 			Language.reloadPhrases();
+			#if MODS_ALLOWED
+			// converte/confere mods V-Slice e Codename aqui, para o Freeplay abrir rápido
+			backend.ModImporter.run('mods');
+			#end
 		}
 
 		curWacky = FlxG.random.getObject(getIntroTextShit());
