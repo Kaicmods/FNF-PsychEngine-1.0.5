@@ -21,9 +21,6 @@ class FreeplayState extends MusicBeatState
 {
 	var songs:Array<SongMetadata> = [];
 
-	// cache da lista entre visitas — voltar do PlayState fica bem mais rápido
-	static var cachedSongs:Array<SongMetadata> = null;
-	static var cacheValid:Bool = false;
 
 	var selector:FlxText;
 	private static var curSelected:Int = 0;
@@ -122,73 +119,52 @@ class FreeplayState extends MusicBeatState
 		#if MODS_ALLOWED
 		// conversão de mods V-Slice/Codename (só roda de verdade 1x por sessão)
 		backend.ModImporter.run('mods');
-		if(backend.ModImporter.needsReload)
-		{
-			cacheValid = false;
-			backend.ModImporter.needsReload = false;
-		}
 		#end
 
-		// usa cache se a lista já foi montada nesta sessão (ex.: voltou de uma música)
-		if(cacheValid && cachedSongs != null && cachedSongs.length > 0)
+		WeekData.reloadWeekFiles(false);
+
+		#if DISCORD_ALLOWED
+		// Updating Discord Rich Presence
+		DiscordClient.changePresence("In the Menus", null);
+		#end
+
+		if(WeekData.weeksList.length < 1)
 		{
-			songs = backend.FreeplayLibrary.apply(cachedSongs.copy());
-			if(curSelected >= songs.length) curSelected = 0;
-			Mods.loadTopMod();
-
-			#if DISCORD_ALLOWED
-			DiscordClient.changePresence("In the Menus", null);
-			#end
+			FlxTransitionableState.skipNextTransIn = true;
+			persistentUpdate = false;
+			MusicBeatState.switchState(new states.ErrorState("NO WEEKS ADDED FOR FREEPLAY\n\nPress ACCEPT to go to the Week Editor Menu.\nPress BACK to return to Main Menu.",
+				function() MusicBeatState.switchState(new states.editors.WeekEditorState()),
+				function() MusicBeatState.switchState(new states.MainMenuState())));
+			return;
 		}
-		else
+
+		// nomes de todas as músicas, para juntar "x-erect" dentro de "x"
+		var allSongs:Array<String> = [];
+		for (weekName in WeekData.weeksList)
+			for (song in WeekData.weeksLoaded.get(weekName).songs)
+				allSongs.push(Paths.formatToSongPath(song[0]));
+
+		for (i in 0...WeekData.weeksList.length)
 		{
-			WeekData.reloadWeekFiles(false);
+			if(weekIsLocked(WeekData.weeksList[i])) continue;
 
-			#if DISCORD_ALLOWED
-			// Updating Discord Rich Presence
-			DiscordClient.changePresence("In the Menus", null);
-			#end
+			var leWeek:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
 
-			if(WeekData.weeksList.length < 1)
+			WeekData.setDirectoryFromWeek(leWeek);
+			for (song in leWeek.songs)
 			{
-				FlxTransitionableState.skipNextTransIn = true;
-				persistentUpdate = false;
-				MusicBeatState.switchState(new states.ErrorState("NO WEEKS ADDED FOR FREEPLAY\n\nPress ACCEPT to go to the Week Editor Menu.\nPress BACK to return to Main Menu.",
-					function() MusicBeatState.switchState(new states.editors.WeekEditorState()),
-					function() MusicBeatState.switchState(new states.MainMenuState())));
-				return;
+				var colors:Array<Int> = song[2];
+				if(colors == null || colors.length < 3)
+					colors = [146, 113, 253];
+				// a versão Erect aparece como dificuldade da música normal
+				var path:String = Paths.formatToSongPath(song[0]);
+				if(StringTools.endsWith(path, '-erect') && allSongs.indexOf(path.substr(0, path.length - 6)) >= 0) continue;
+				addSong(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2]));
 			}
-
-			// nomes de todas as músicas, para juntar "x-erect" dentro de "x"
-			var allSongs:Array<String> = [];
-			for (weekName in WeekData.weeksList)
-				for (song in WeekData.weeksLoaded.get(weekName).songs)
-					allSongs.push(Paths.formatToSongPath(song[0]));
-
-			for (i in 0...WeekData.weeksList.length)
-			{
-				if(weekIsLocked(WeekData.weeksList[i])) continue;
-
-				var leWeek:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
-
-				WeekData.setDirectoryFromWeek(leWeek);
-				for (song in leWeek.songs)
-				{
-					var colors:Array<Int> = song[2];
-					if(colors == null || colors.length < 3)
-						colors = [146, 113, 253];
-					// a versão Erect aparece como dificuldade da música normal
-					var path:String = Paths.formatToSongPath(song[0]);
-					if(StringTools.endsWith(path, '-erect') && allSongs.indexOf(path.substr(0, path.length - 6)) >= 0) continue;
-					addSong(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2]));
-				}
-			}
-			cachedSongs = songs.copy();
-			cacheValid = true;
-			songs = backend.FreeplayLibrary.apply(songs); // filtro e ordem escolhidos
-			if(curSelected >= songs.length) curSelected = 0;
-			Mods.loadTopMod();
 		}
+		songs = backend.FreeplayLibrary.apply(songs); // filtro e ordem escolhidos
+		if(curSelected >= songs.length) curSelected = 0;
+		Mods.loadTopMod();
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;

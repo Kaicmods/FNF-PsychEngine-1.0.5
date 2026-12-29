@@ -43,6 +43,7 @@ class VSliceScripts
 		for (file in files)
 			for (info in VSliceTranspiler.classes(File.getContent(file)))
 			{
+				if(info.menu) continue;
 				var base:String = kindOf(info.base.substr(info.base.lastIndexOf('.') + 1));
 				if(base == null)
 				{
@@ -72,7 +73,16 @@ class VSliceScripts
 			prop.visible = false;
 			prop.alpha = 1;
 		}
+		// no V-Slice o stage monta os objetos em buildStage, antes dos outros eventos
+		for (script in scripts)
+			if(script.base == 'Stage' && active(script)) run(script, 'buildStage', []);
 		call('onCreate', [{}]);
+		// o stage costuma aplicar shader em cada personagem que entra
+		for (script in scripts)
+			if(script.base == 'Stage' && active(script))
+				for (role in ['dad', 'bf', 'gf'])
+					if(role != 'gf' || play.gf != null)
+						run(script, 'addCharacter', [new VCharacter(game, null, null, role), role]);
 	}
 
 	static function kindOf(base:String):String
@@ -94,7 +104,7 @@ class VSliceScripts
 		iris.set('getDad', stage.getDad, true);
 		iris.set('getBoyfriend', stage.getBoyfriend, true);
 		iris.set('getGirlfriend', stage.getGirlfriend, true);
-		iris.set('add', game.add, true);
+		iris.set('add', stage.add, true);
 		iris.set('remove', stage.remove, true);
 		iris.set('refresh', stage.refresh, true);
 	}
@@ -132,7 +142,12 @@ class VSliceScripts
 	static function run(script:{iris:Iris, id:String, base:String}, callback:String, args:Array<Dynamic>)
 	{
 		if(!script.iris.exists(callback)) return;
-		try script.iris.call(callback, args)
+		try
+		{
+			var method:Dynamic = script.iris.interp.variables.get(callback);
+			// completa os argumentos que o script declarou e não usamos
+			if(method != null) Reflect.callMethod(null, method, args);
+		}
 		catch(e:Dynamic)
 		{
 			var key:String = '${script.id}.$callback';
@@ -197,13 +212,19 @@ class VSliceScripts
 		iris.set('ModuleHandler', {getModule: getModule}, true);
 		iris.set('CharacterDataParser', {fetchCharacter: fetchCharacter}, true);
 		iris.set('CharacterType', {BF: 'bf', DAD: 'dad', GF: 'gf'}, true);
-		iris.set('Paths', {image: image, getSparrowAtlas: sparrow, frag: frag}, true);
+		iris.set('Paths', {image: image, getSparrowAtlas: sparrow, frag: frag, sound: sound, music: music, font: font}, true);
 		iris.set('FlxColor', VColor, true);
 		iris.set('FunkinSprite', VSprite, true);
 		iris.set('FlxSprite', VSprite, true);
 		iris.set('FlxG', flixel.FlxG, true);
 		iris.set('FlxTween', flixel.tweens.FlxTween, true);
-		iris.set('FlxTimer', flixel.util.FlxTimer, true);
+		iris.set('FlxTimer', VTimer, true);
+		iris.set('FlxBackdrop', VBackdrop, true);
+		iris.set('FunkinMemory', {cacheSound: ignore, cacheTexture: ignore}, true);
+		iris.set('FunkinSound', {playOnce: playOnce}, true);
+		#if (!flash && sys)
+		iris.set('AdjustColorShader', VAdjustColor, true);
+		#end
 		iris.set('Conductor', {instance: new VConductor()}, true);
 		iris.set('FlxEase', flixel.tweens.FlxEase, true);
 		iris.set('FlxMath', VMath, true);
@@ -221,6 +242,13 @@ class VSliceScripts
 
 	static function sparrow(key:String, ?library:String):Dynamic
 		return Paths.fileExists('images/$key.xml', TEXT) ? Paths.getSparrowAtlas(key) : null;
+
+	static function sound(key:String, ?library:String):Dynamic return Paths.sound(key);
+	static function music(key:String, ?library:String):Dynamic return Paths.music(key);
+	static function font(key:String):String return Paths.font(key);
+	static function ignore(key:Dynamic) {} // o Psych carrega quando precisar
+	static function playOnce(asset:Dynamic, ?volume:Float)
+		flixel.FlxG.sound.play(asset, volume == null ? 1 : volume);
 
 	static function frag(key:String):String
 		return Paths.mods(Mods.currentModDirectory + '/shaders/$key.frag');
@@ -269,7 +297,7 @@ class VSliceScripts
 
 		for (script in scripts)
 			if(script.base == 'SongEvent' && script.id == name && script.iris.exists('handleEvent'))
-				script.iris.call('handleEvent', [{value: value, eventKind: name}]);
+				run(script, 'handleEvent', [{value: value, eventKind: name}]);
 	}
 
 	public static function destroy()

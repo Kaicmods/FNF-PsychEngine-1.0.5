@@ -13,7 +13,80 @@ import states.PlayState;
 class VSprite extends FlxSprite
 {
 	public var zIndex:Int = 0;
+
+	public static function create(x:Float, y:Float, key:String):VSprite
+	{
+		var sprite:VSprite = new VSprite(x, y);
+		sprite.loadGraphic(backend.Paths.image(key));
+		return sprite;
+	}
+
+	public static function createSparrow(x:Float, y:Float, key:String):VSprite
+	{
+		var sprite:VSprite = new VSprite(x, y);
+		sprite.frames = backend.Paths.getSparrowAtlas(key);
+		return sprite;
+	}
 }
+
+@:keep
+class VBackdrop extends flixel.addons.display.FlxBackdrop
+{
+	public var zIndex:Int = 0;
+}
+
+// FlxTimer.wait / FlxTimer.loop das versões novas do Flixel
+@:keep
+class VTimer extends flixel.util.FlxTimer
+{
+	public static function wait(time:Float, done:Void->Void):flixel.util.FlxTimer
+		return new flixel.util.FlxTimer().start(time, function(_) done());
+
+	public static function loop(time:Float, done:Int->Void, loops:Int):flixel.util.FlxTimer
+		return new flixel.util.FlxTimer().start(time, function(timer) done(timer.elapsedLoops), loops);
+}
+
+#if (!flash && sys)
+// o ajuste de cor (matiz, saturação, brilho, contraste) dos stages do V-Slice
+@:keep
+class VAdjustColor extends flixel.addons.display.FlxRuntimeShader
+{
+	public var hue(default, set):Float = 0;
+	public var saturation(default, set):Float = 0;
+	public var brightness(default, set):Float = 0;
+	public var contrast(default, set):Float = 0;
+
+	public function new()
+	{
+		super('
+			#pragma header
+			uniform float uHue;
+			uniform float uSaturation;
+			uniform float uBrightness;
+			uniform float uContrast;
+
+			void main()
+			{
+				vec4 color = flixel_texture2D(bitmap, openfl_TextureCoordv);
+				vec3 rgb = color.a > 0.0 ? color.rgb / color.a : color.rgb;
+				float angle = radians(uHue);
+				vec3 axis = vec3(0.57735);
+				rgb = rgb * cos(angle) + cross(axis, rgb) * sin(angle) + axis * dot(axis, rgb) * (1.0 - cos(angle));
+				float gray = dot(rgb, vec3(0.299, 0.587, 0.114));
+				rgb = mix(vec3(gray), rgb, 1.0 + uSaturation / 100.0);
+				rgb = (rgb - 0.5) * (1.0 + uContrast / 100.0) + 0.5 + uBrightness / 255.0;
+				gl_FragColor = vec4(clamp(rgb, 0.0, 1.0) * color.a, color.a);
+			}
+		');
+		hue = saturation = brightness = contrast = 0;
+	}
+
+	function set_hue(value:Float) { setFloat('uHue', value); return hue = value; }
+	function set_saturation(value:Float) { setFloat('uSaturation', value); return saturation = value; }
+	function set_brightness(value:Float) { setFloat('uBrightness', value); return brightness = value; }
+	function set_contrast(value:Float) { setFloat('uContrast', value); return contrast = value; }
+}
+#end
 
 @:keep
 class VColor
@@ -63,7 +136,7 @@ class VConductor
 class VPlayState
 {
 	var play:PlayState;
-	var added:Array<VSprite> = [];
+	var added:Array<FlxSprite> = [];
 
 	public var currentSong:Dynamic;
 	public var currentStage:VStage;
@@ -137,37 +210,45 @@ class VPlayState
 		return value;
 	}
 
-	public function add(sprite:VSprite):VSprite
+	static function depth(sprite:FlxSprite):Int
+	{
+		if(Std.isOfType(sprite, VSprite)) return (cast sprite : VSprite).zIndex;
+		if(Std.isOfType(sprite, VBackdrop)) return (cast sprite : VBackdrop).zIndex;
+		return 0;
+	}
+
+	public function add(sprite:FlxSprite):FlxSprite
 	{
 		added.push(sprite);
 		place(sprite);
 		return sprite;
 	}
 
-	public function remove(sprite:VSprite, ?splice:Bool)
+	public function remove(sprite:FlxSprite, ?splice:Bool)
 	{
 		added.remove(sprite);
 		return play.remove(sprite, true);
 	}
 
 	// zIndex negativo fica atrás das notas e da barra de vida
-	function place(sprite:VSprite)
+	function place(sprite:FlxSprite)
 	{
+		var zIndex:Int = depth(sprite);
 		var at:Int = play.members.length;
-		if(sprite.cameras == null || sprite.cameras.indexOf(play.camGame) >= 0 && sprite.zIndex >= 0)
+		if(sprite.cameras == null || sprite.cameras.indexOf(play.camGame) >= 0 && zIndex >= 0)
 		{
 			// zIndex padrão do V-Slice: gf 100, dad 200, bf 300
 			for (layer in [{z: 100, group: play.gfGroup}, {z: 200, group: play.dadGroup}, {z: 300, group: play.boyfriendGroup}])
 			{
 				var index:Int = play.members.indexOf(layer.group);
-				if(sprite.zIndex < layer.z && index >= 0)
+				if(zIndex < layer.z && index >= 0)
 				{
 					at = index;
 					break;
 				}
 			}
 		}
-		else if(sprite.zIndex < 0)
+		else if(zIndex < 0)
 			for (group in ([play.uiGroup, play.noteGroup, play.comboGroup] : Array<FlxBasic>))
 			{
 				var index:Int = play.members.indexOf(group);
@@ -179,7 +260,7 @@ class VPlayState
 	public function refresh()
 	{
 		for (sprite in added) play.remove(sprite, true);
-		added.sort(function(a, b) return a.zIndex - b.zIndex);
+		added.sort(function(a, b) return depth(a) - depth(b));
 		for (sprite in added) place(sprite);
 	}
 
@@ -217,6 +298,7 @@ class VStage
 		return null;
 	}
 
+	public function add(sprite:FlxSprite) return game.add(sprite);
 	public function getDad() return new VCharacter(game, null, null, 'dad');
 	public function getBoyfriend() return new VCharacter(game, null, null, 'bf');
 	public function getGirlfriend() return play.gf == null ? null : new VCharacter(game, null, null, 'gf');
@@ -233,7 +315,7 @@ class VStage
 	// a troca é feita pelo addCharacter; não há o que remover antes
 	public function remove(object:Dynamic, ?splice:Bool)
 	{
-		if(Std.isOfType(object, VSprite)) game.remove(object);
+		if(Std.isOfType(object, FlxSprite)) game.remove(object);
 	}
 
 	public function refresh() {}
@@ -313,6 +395,14 @@ class VCharacter
 		if(sprite == null || !sprite.hasAnimation(name)) return;
 		sprite.playAnim(name, restart == true);
 		sprite.specialAnim = ignoreOther == true;
+	}
+
+	public var shader(get, set):Dynamic;
+	function get_shader():Dynamic return sprite == null ? null : sprite.shader;
+	function set_shader(value:Dynamic):Dynamic
+	{
+		if(sprite != null) sprite.shader = value;
+		return value;
 	}
 
 	public function hasAnimation(name:String) return sprite != null && sprite.hasAnimation(name);

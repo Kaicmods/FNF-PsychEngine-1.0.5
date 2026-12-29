@@ -11,7 +11,6 @@ import haxe.Json;
 class ModImporter
 {
 	static var done:Map<String, Bool> = []; // cada mod é verificado uma vez por sessão
-	static var ranThisSession:Bool = false; // evita varrer a pasta de mods de novo ao abrir o Freeplay
 	public static var needsReload:Bool = false; // true se converteu algo (invalida cache do Freeplay)
 
 	// resumo dos arquivos de origem (quantidade, data e tamanho)
@@ -51,15 +50,15 @@ class ModImporter
 	public static function run(modsPath:String, force:Bool = false)
 	{
 		#if sys
-		if(ranThisSession && !force) return; // já rodou nesta sessão — Freeplay fica instantâneo
-		ranThisSession = true;
+		if(force) done.clear();
 		var converted:Array<{file:String, stamp:String}> = [];
 		if(!FileSystem.exists(modsPath)) return;
 		for (mod in FileSystem.readDirectory(modsPath))
 		{
 			var root:String = '$modsPath/$mod';
 			if(!FileSystem.isDirectory(root) || done.exists(mod)) continue;
-			done.set(mod, true);
+			done.set(mod, true); // mods novos entram mesmo com o jogo aberto
+			unnest(root);
 
 			// já convertido e nada mudou: não lê nem grava nada de novo
 			var stamp:String = signature(root);
@@ -114,6 +113,26 @@ class ModImporter
 	}
 
 	#if sys
+	// mod extraído dentro de outra pasta (mods/X/X/...): sobe os arquivos um nível
+	static function unnest(root:String)
+	{
+		try
+		{
+			var inside:Array<String> = FileSystem.readDirectory(root);
+			if(inside.length != 1) return;
+			var inner:String = '$root/${inside[0]}';
+			if(!FileSystem.isDirectory(inner) || !(FileSystem.exists('$inner/_polymod_meta.json') || FileSystem.exists('$inner/pack.json'))) return;
+
+			var temp:String = '$root/.unnest';
+			FileSystem.rename(inner, temp);
+			for (file in FileSystem.readDirectory(temp))
+				FileSystem.rename('$temp/$file', '$root/$file');
+			FileSystem.deleteDirectory(temp);
+		}
+		catch(e:Dynamic)
+			trace('ModImporter: não consegui mover $root: $e');
+	}
+
 	static function attempt(id:String, job:Void->Void)
 	{
 		try

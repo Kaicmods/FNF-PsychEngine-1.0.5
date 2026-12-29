@@ -147,7 +147,9 @@ class Character extends ScaledSprite
 		isAnimateAtlas = false;
 
 		#if flxanimate
-		var animToFind:String = Paths.getPath('images/' + json.image + '/Animation.json', TEXT);
+		// vários atlas (multianimateatlas) vêm separados por vírgula
+		var folders:Array<String> = Std.string(json.image).split(',');
+		var animToFind:String = Paths.getPath('images/' + folders[0] + '/Animation.json', TEXT);
 		if (#if MODS_ALLOWED FileSystem.exists(animToFind) || #end Assets.exists(animToFind))
 			isAnimateAtlas = true;
 		#end
@@ -162,17 +164,23 @@ class Character extends ScaledSprite
 		#if flxanimate
 		else
 		{
-			atlas = new FlxAnimate();
-			atlas.showPivot = false;
-			try
+			destroyAtlases();
+			for (folder in folders)
 			{
-				Paths.loadAnimateAtlas(atlas, json.image);
+				var part:FlxAnimate = new FlxAnimate();
+				part.showPivot = false;
+				try
+				{
+					Paths.loadAnimateAtlas(part, folder);
+				}
+				catch(e:haxe.Exception)
+				{
+					FlxG.log.warn('Could not load atlas $folder: $e');
+					trace(e.stack);
+				}
+				atlases.push(part);
 			}
-			catch(e:haxe.Exception)
-			{
-				FlxG.log.warn('Could not load atlas ${json.image}: $e');
-				trace(e.stack);
-			}
+			atlas = atlases[0];
 		}
 		#end
 
@@ -220,7 +228,15 @@ class Character extends ScaledSprite
 				#if flxanimate
 				else
 				{
-					backend.AtlasTools.addAnim(atlas, animAnim, animName, animIndices, animFps, animLoop, anim.animType);
+					var owner:FlxAnimate = atlas;
+					for (part in atlases)
+						if(backend.AtlasTools.has(part, animName))
+						{
+							owner = part;
+							break;
+						}
+					backend.AtlasTools.addAnim(owner, animAnim, animName, animIndices, animFps, animLoop, anim.animType);
+					atlasByAnim.set(animAnim, owner);
 				}
 				#end
 
@@ -382,6 +398,12 @@ class Character extends ScaledSprite
 		}
 		else
 		{
+			var owner:FlxAnimate = atlasByAnim.get(AnimName);
+			if(owner != null && owner != atlas && atlases.indexOf(atlas) >= 0)
+			{
+				atlas = owner;
+				copyAtlasValues();
+			}
 			atlas.anim.play(AnimName, Force, Reversed, Frame);
 			atlas.update(0);
 		}
@@ -466,7 +488,23 @@ class Character extends ScaledSprite
 	@:allow(states.editors.CharacterEditorState)
 	public var isAnimateAtlas(default, null):Bool = false;
 	#if flxanimate
-	public var atlas:FlxAnimate;
+	public var atlas:FlxAnimate; // o atlas da animação atual
+	var atlases:Array<FlxAnimate> = [];
+	var atlasByAnim:Map<String, FlxAnimate> = [];
+
+	function destroyAtlases()
+	{
+		// o editor pode ter trocado o atlas principal (e já destruído o antigo)
+		if(atlas != null && atlases.indexOf(atlas) < 0)
+		{
+			FlxDestroyUtil.destroy(atlas);
+			atlases.shift();
+		}
+		for (part in atlases) FlxDestroyUtil.destroy(part);
+		atlases = [];
+		atlasByAnim = [];
+		atlas = null;
+	}
 	public override function draw()
 	{
 		var lastAlpha:Float = alpha;
@@ -530,7 +568,7 @@ class Character extends ScaledSprite
 
 	public override function destroy()
 	{
-		atlas = FlxDestroyUtil.destroy(atlas);
+		destroyAtlases();
 		super.destroy();
 	}
 	#end

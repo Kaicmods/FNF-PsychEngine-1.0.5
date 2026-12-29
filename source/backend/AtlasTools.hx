@@ -9,6 +9,14 @@ import sys.io.File;
 class AtlasTools
 {
 	#if flxanimate
+	// este atlas tem a animação (como frame label ou símbolo)?
+	public static function has(atlas:FlxAnimate, name:String):Bool
+	{
+		if(atlas.anim.symbolDictionary == null || atlas.anim.stageInstance == null) return false;
+		var timeline = atlas.anim.symbolDictionary.get(atlas.anim.stageInstance.symbol.name);
+		return atlas.anim.symbolDictionary.exists(name) || (timeline != null && timeline.getFrameLabel(name) != null);
+	}
+
 	public static function addAnim(atlas:FlxAnimate, anim:String, name:String, indices:Array<Int>, fps:Float, loop:Bool, ?type:String)
 	{
 		if(atlas.anim.symbolDictionary == null || atlas.anim.stageInstance == null) return; // atlas não carregou
