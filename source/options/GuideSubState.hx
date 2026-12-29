@@ -61,8 +61,9 @@ class GuideSubState extends MusicBeatSubstate
 		highlight = card(SIDE_X, TAB_Y, SIDE_W, TAB_H - 8, FlxColor.WHITE);
 		for (i in 0...pages.length)
 		{
-			var area:FlxSprite = new FlxSprite(SIDE_X, TAB_Y + i * TAB_H).makeGraphic(SIDE_W, TAB_H - 8, FlxColor.TRANSPARENT);
-			add(area);
+			var area:FlxSprite = new FlxSprite(SIDE_X, TAB_Y + i * TAB_H).makeGraphic(SIDE_W, TAB_H - 8, FlxColor.TRANSPARENT, true);
+			// só serve para o clique: invisível, e com imagem própria (senão copia o destaque)
+			area.visible = false;
 			tabAreas.push(area);
 			var tab:FlxText = label(SIDE_X + 18, area.y, SIDE_W - 30, 17, FlxColor.WHITE, pages[i][0]);
 			tab.y = area.y + (area.height - tab.height) / 2;
@@ -111,7 +112,7 @@ class GuideSubState extends MusicBeatSubstate
 		title.color = accent;
 
 		title.text = pages[page][0];
-		body.text = pages[page][1];
+		body.text = StringTools.replace(pages[page][1], '—', '-'); // a fonte vcr não tem travessão
 		counter.text = '${page + 1}/${pages.length}';
 
 		// textos longos (ou traduções) diminuem até caber no cartão
