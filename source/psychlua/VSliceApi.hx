@@ -121,11 +121,6 @@ class VPlayState
 		play.triggerEvent(name, v1 == null ? '' : v1, v2 == null ? '' : v2, backend.Conductor.songPosition);
 
 	public function endSong() play.endSong();
-	public function pause()
-	{
-		// openPauseMenu é privado no PlayState — só marca a pausa se já não estiver
-		if(!play.paused) play.persistentUpdate = false;
-	}
 
 	function get_camGame() return play.camGame;
 	function get_camHUD() return play.camHUD;

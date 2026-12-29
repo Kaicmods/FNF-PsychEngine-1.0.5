@@ -9,6 +9,23 @@ class GuideSubState extends MusicBeatSubstate
 	var title:FlxText;
 	var body:FlxText;
 	var footer:FlxText;
+	var counter:FlxText;
+
+	var accentBar:FlxSprite;
+	var highlight:FlxSprite;
+	var progress:FlxSprite;
+	var tabs:Array<FlxText> = [];
+	var tabAreas:Array<FlxSprite> = [];
+	var mouseWasVisible:Bool;
+
+	// uma cor por página
+	static var accents:Array<Int> = [0xFF7C5CFF, 0xFFFF5C9D, 0xFF22D3EE, 0xFFFFB547, 0xFF5CE08A, 0xFF4EA8FF, 0xFFFF6B5C, 0xFFC77DFF];
+
+	static inline var SIDE_X:Int = 40;
+	static inline var SIDE_W:Int = 320;
+	static inline var TAB_Y:Int = 130;
+	static inline var TAB_H:Int = 62;
+	static inline var CARD_X:Int = 390;
 
 	public function new()
 	{
@@ -31,42 +48,119 @@ class GuideSubState extends MusicBeatSubstate
 			[Language.getPhrase('guide_title_7', 'HUD, SCREEN AND EDITORS'),
 				Language.getPhrase('guide_body_7', 'Options > HUD Editor: drag the notes, health bar, score and time bar.\n\nOptions > Visuals: judgement counter, early/late indicator and screen shake.\n\nStage Editor: drag objects with the mouse, ALT snaps to a grid, CTRL+Z undoes, CTRL+D duplicates.')]
 		];
-		add(new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xFF15122B));
-		title = label(50, 44, 0xFFB7A8FF);
-		body = label(140, 23, 0xFFFFFFFF);
-		footer = label(FlxG.height - 60, 22, 0xFF9D93C9);
+
+		add(new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xFF0F0C1F));
+		add(new FlxSprite().makeGraphic(FlxG.width, 96, 0xFF191432));
+		accentBar = new FlxSprite(0, 96).makeGraphic(FlxG.width, 4, FlxColor.WHITE);
+		add(accentBar);
+		label(SIDE_X, 22, 700, 40, FlxColor.WHITE, 'GUIA FAN MADE');
+		label(SIDE_X, 66, 700, 16, 0xFF9D93C9, 'Psych Engine 1.0.5 - Kaic Mods 3');
+		counter = label(FlxG.width - 240, 34, 200, 32, FlxColor.WHITE, '');
+		counter.alignment = RIGHT;
+
+		highlight = card(SIDE_X, TAB_Y, SIDE_W, TAB_H - 8, FlxColor.WHITE);
+		for (i in 0...pages.length)
+		{
+			var area:FlxSprite = new FlxSprite(SIDE_X, TAB_Y + i * TAB_H).makeGraphic(SIDE_W, TAB_H - 8, FlxColor.TRANSPARENT);
+			add(area);
+			tabAreas.push(area);
+			var tab:FlxText = label(SIDE_X + 18, area.y, SIDE_W - 30, 17, FlxColor.WHITE, pages[i][0]);
+			tab.y = area.y + (area.height - tab.height) / 2;
+			tabs.push(tab);
+		}
+
+		card(CARD_X, TAB_Y, FlxG.width - CARD_X - 40, FlxG.height - TAB_Y - 90, 0xFF1D1838);
+		title = label(CARD_X + 32, TAB_Y + 24, FlxG.width - CARD_X - 100, 34, FlxColor.WHITE, '');
+		body = label(CARD_X + 32, TAB_Y + 90, FlxG.width - CARD_X - 100, 22, 0xFFE8E5F7, '');
+
+		add(new FlxSprite(CARD_X, FlxG.height - 70).makeGraphic(FlxG.width - CARD_X - 40, 6, 0xFF2C2552));
+		progress = new FlxSprite(CARD_X, FlxG.height - 70).makeGraphic(1, 6, FlxColor.WHITE);
+		progress.origin.set(0, 0);
+		add(progress);
+		footer = label(CARD_X, FlxG.height - 48, FlxG.width - CARD_X - 40, 17, 0xFF9D93C9, '');
+
+		mouseWasVisible = FlxG.mouse.visible;
+		FlxG.mouse.visible = true;
 		refresh();
 	}
 
-	function label(y:Float, size:Int, color:Int):FlxText
+	function label(x:Float, y:Float, width:Float, size:Int, color:Int, value:String):FlxText
 	{
-		var text:FlxText = new FlxText(100, y, FlxG.width - 200, '', size);
-		text.setFormat(Paths.font('vcr.ttf'), size, color, CENTER);
+		var text:FlxText = new FlxText(x, y, width, value, size);
+		text.setFormat(Paths.font('vcr.ttf'), size, color, LEFT);
 		add(text);
 		return text;
 	}
 
+	// retângulo de cantos arredondados
+	function card(x:Float, y:Float, width:Int, height:Int, color:Int):FlxSprite
+	{
+		var sprite:FlxSprite = new FlxSprite(x, y).makeGraphic(width, height, FlxColor.TRANSPARENT, true);
+		flixel.util.FlxSpriteUtil.drawRoundRect(sprite, 0, 0, width, height, 22, 22, color);
+		add(sprite);
+		return sprite;
+	}
+
 	function refresh()
 	{
+		var accent:Int = accents[page % accents.length];
+		accentBar.color = accent;
+		highlight.color = accent;
+		progress.color = accent;
+		counter.color = accent;
+		title.color = accent;
+
 		title.text = pages[page][0];
 		body.text = pages[page][1];
-		footer.text = Language.getPhrase('guide_footer', 'LEFT / RIGHT: page {1} of {2}     ESC: back', [page + 1, pages.length])
-			+ '\nPsych Engine 1.0.5 Fan Made - Kaic Mods 3';
-		footer.y = FlxG.height - 70;
+		counter.text = '${page + 1}/${pages.length}';
+
+		// textos longos (ou traduções) diminuem até caber no cartão
+		var size:Int = 22;
+		body.size = size;
+		while(body.height > FlxG.height - TAB_Y - 190 && size > 13)
+			body.size = --size;
+
+		for (i in 0...tabs.length)
+			tabs[i].alpha = i == page ? 1 : 0.55;
+
+		footer.text = Language.getPhrase('guide_footer', 'LEFT / RIGHT: page {1} of {2}     ESC: back', [page + 1, pages.length]);
+		progress.scale.x = (FlxG.width - CARD_X - 40) * (page + 1) / pages.length;
+
+		FlxTween.cancelTweensOf(highlight);
+		FlxTween.cancelTweensOf(title);
+		FlxTween.cancelTweensOf(body);
+		FlxTween.tween(highlight, {y: TAB_Y + page * TAB_H}, 0.2, {ease: FlxEase.quadOut});
+		title.x = body.x = CARD_X + 62;
+		title.alpha = body.alpha = 0;
+		FlxTween.tween(title, {x: CARD_X + 32, alpha: 1}, 0.25, {ease: FlxEase.quadOut});
+		FlxTween.tween(body, {x: CARD_X + 32, alpha: 1}, 0.3, {ease: FlxEase.quadOut});
+	}
+
+	function select(next:Int)
+	{
+		if(next == page) return;
+		page = next;
+		FlxG.sound.play(Paths.sound('scrollMenu'));
+		refresh();
 	}
 
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
-		if(controls.UI_LEFT_P || controls.UI_RIGHT_P)
-		{
-			page = FlxMath.wrap(page + (controls.UI_RIGHT_P ? 1 : -1), 0, pages.length - 1);
-			FlxG.sound.play(Paths.sound('scrollMenu'));
-			refresh();
-		}
+		var step:Int = 0;
+		if(controls.UI_LEFT_P || controls.UI_UP_P) step = -1;
+		else if(controls.UI_RIGHT_P || controls.UI_DOWN_P) step = 1;
+		else if(FlxG.mouse.wheel != 0) step = FlxG.mouse.wheel > 0 ? -1 : 1;
+		if(step != 0) select(FlxMath.wrap(page + step, 0, pages.length - 1));
+
+		if(FlxG.mouse.justPressed)
+			for (i in 0...tabAreas.length)
+				if(FlxG.mouse.overlaps(tabAreas[i])) select(i);
+
 		if(controls.BACK)
 		{
 			FlxG.sound.play(Paths.sound('cancelMenu'));
+			FlxG.mouse.visible = mouseWasVisible;
 			close();
 		}
 	}

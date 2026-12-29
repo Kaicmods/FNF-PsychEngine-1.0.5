@@ -37,16 +37,8 @@ class VSliceScripts
 
 		game = new VPlayState(play, song);
 		var files:Array<String> = [];
-		// scripts do mod + por música + stages (cobre a maioria dos layouts V-Slice)
-		for (folder in [
-			'$root/scripts',
-			'$root/scripts/songs',
-			'$root/scripts/modules',
-			'$root/data/$song',
-			'$root/data/songs/$song',
-			'$root/source',
-			'$root/scripts/stages'
-		])
+		// a busca já entra nas subpastas: listar scripts/songs de novo rodaria tudo duas vezes
+		for (folder in ['$root/scripts', '$root/data/$song', '$root/data/songs/$song', '$root/source'])
 			if(FileSystem.exists(folder)) find(folder, files);
 		for (file in files)
 			for (info in VSliceTranspiler.classes(File.getContent(file)))
@@ -86,12 +78,11 @@ class VSliceScripts
 	static function kindOf(base:String):String
 	{
 		if(base == null) return null;
-		if(base == 'Module' || base == 'SongEvent' || base == 'BaseModule') return 'Module';
+		if(base == 'SongEvent' || base == 'ScriptedSongEvent') return 'SongEvent';
+		if(base == 'Module' || base == 'ScriptedModule' || base == 'BaseModule') return 'Module';
 		if(base.indexOf('NoteKind') >= 0 || base == 'NoteType') return 'NoteKind';
 		if(StringTools.endsWith(base, 'Character') || base == 'BaseCharacter' || base == 'ScriptedCharacter') return 'Character';
 		if(base == 'Stage' || base == 'ScriptedStage' || base == 'BaseStage') return 'Stage';
-		// classes soltas do mod ainda rodam como Module (melhor esforço ~90%)
-		if(base.length > 0) return 'Module';
 		return null;
 	}
 
@@ -192,7 +183,7 @@ class VSliceScripts
 		{
 			var path:String = '$folder/$file';
 			if(FileSystem.isDirectory(path)) find(path, list);
-			else if(StringTools.endsWith(file, '.hxc') || StringTools.endsWith(file, '.hx')) list.push(path);
+			else if(StringTools.endsWith(file, '.hxc')) list.push(path);
 		}
 	}
 

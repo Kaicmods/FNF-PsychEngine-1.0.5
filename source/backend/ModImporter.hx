@@ -42,7 +42,7 @@ class ModImporter
 				scan('$root/songs/$song/charts');
 		scan('$root/_polymod_meta.json');
 
-		return total == 0 ? null : '2|$total|$newest|$size';
+		return total == 0 ? null : '3|$total|$newest|$size';
 		#else
 		return null;
 		#end
@@ -465,6 +465,11 @@ class ModImporter
 		var event:Array<Dynamic> = [time, list];
 		events.push(event);
 
+		if(name == 'Screen Flash' || name == 'Camera Fade')
+			script(root, 'custom_events', name, "function onEvent(name, value1, value2)\n"
+				+ "  if name == '" + name + "' then " + (name == 'Screen Flash' ? 'cameraFlash' : 'cameraFade')
+				+ "('camGame', value2, tonumber(value1) or 0.5, true) end\nend\n");
+
 		if(name == 'Focus Camera')
 			script(root, 'custom_events', name, "function onEvent(name, value1, value2)\n"
 				+ "  if name == 'Focus Camera' then triggerEvent('Camera Follow Pos', '', '') cameraSetTarget(value1) end\nend\n");
@@ -494,7 +499,6 @@ class ModImporter
 			case 'alt' | 'alt anim' | 'alt animation' | 'altanim': return 'Alt Animation';
 			case 'gf' | 'gf sing' | 'gfsing' | 'girlfriend': return 'GF Sing';
 			case 'hey' | 'hey!': return 'Hey!';
-			case 'non_scoreable' | 'nonscoreable' | 'no score' | 'noscore': return 'No Animation'; // sem score: melhor esforço
 			case 'pixel' | 'pixel note': return ''; // skin, não type
 		}
 

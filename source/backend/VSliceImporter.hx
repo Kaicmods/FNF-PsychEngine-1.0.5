@@ -232,6 +232,26 @@ class VSliceImporter
 	}
 
 	// cria o personagem do Psych para este papel/stage e devolve o nome e o ponto de câmera
+	static function scriptedEvents(folder:String, list:Array<String>)
+	{
+		if(!FileSystem.exists(folder)) return;
+		for (file in FileSystem.readDirectory(folder))
+		{
+			var path:String = '$folder/$file';
+			if(FileSystem.isDirectory(path)) scriptedEvents(path, list);
+			else if(StringTools.endsWith(file, '.hxc'))
+			{
+				var rest:String = File.getContent(path);
+				var pattern:EReg = ~/extends\s+(Scripted)?SongEvent\b[\s\S]*?super\s*\(\s*['"]([^'"]+)['"]/;
+				while(pattern.match(rest))
+				{
+					list.push(pattern.matched(2));
+					rest = pattern.matchedRight();
+				}
+			}
+		}
+	}
+
 	static function character(id:String, role:String, stageInfo:{name:String, custom:Bool, data:Dynamic}):{name:String, focus:Array<Float>, icon:String}
 	{
 		var stageChar:Dynamic = stageInfo.custom ? Reflect.field(stageInfo.data.characters, role) : null;
@@ -378,11 +398,14 @@ class VSliceImporter
 
 		var list:Array<Dynamic> = chart.events == null ? [] : chart.events;
 		list.sort(function(a:Dynamic, b:Dynamic) return Reflect.compare(num(a.t, 0), num(b.t, 0)));
+		// evento que o próprio mod trata num .hxc: passa com o nome e os dados originais
+		var scripted:Array<String> = [];
+		scriptedEvents('$root/scripts', scripted);
 		for (event in list)
 		{
 			var value:Dynamic = event.v;
 			var time:Float = num(event.t, 0);
-			switch((event.e : String))
+			switch(scripted.indexOf(event.e) >= 0 ? '' : (event.e : String))
 			{
 				case 'FocusCamera':
 					var simple:Bool = value == null || Std.isOfType(value, Int) || Std.isOfType(value, Float);
@@ -422,45 +445,26 @@ class VSliceImporter
 				case 'ScrollSpeed':
 					ModImporter.addEvent(root, events, time, 'Change Scroll Speed', Std.string(num(value.scroll, 1)),
 						Std.string(num(value.duration, 4) * step));
-				case 'SetCameraBop':
-					// intensity + frequency → Camera Follow strength approx
-					ModImporter.addEvent(root, events, time, 'Camera Follow Pos', '', '');
-					ModImporter.addEvent(root, events, time, 'Set Camera Bop',
-						Std.string(num(Reflect.field(value, 'intensity'), 1)),
-						Std.string(num(Reflect.field(value, 'rate'), 1)));
-				case 'SetHealthIcon':
-					var charId:String = value == null ? '' : Std.string(Reflect.field(value, 'char') == null ? Reflect.field(value, 'character') : Reflect.field(value, 'char'));
-					var iconId:String = value == null ? '' : Std.string(Reflect.field(value, 'id') == null ? Reflect.field(value, 'icon') : Reflect.field(value, 'id'));
-					ModImporter.addEvent(root, events, time, 'Change Icon', charId, iconId);
+				case 'SetCameraBop' | 'SetHealthIcon': // o Psych não tem equivalente
 				case 'ChangeCharacter' | 'SetCharacter':
-					var slot:String = 'dad';
-					var next:String = '';
-					if(value != null)
+					if(value == null) continue;
+					var target:String = Std.string(Reflect.field(value, 'target') == null ? Reflect.field(value, 'char') : Reflect.field(value, 'target'));
+					var next:String = Std.string(Reflect.field(value, 'character') == null ? Reflect.field(value, 'id') : Reflect.field(value, 'character'));
+					var slot:String = switch(target)
 					{
-						var target:String = Std.string(Reflect.field(value, 'target') == null ? Reflect.field(value, 'char') : Reflect.field(value, 'target'));
-						next = Std.string(Reflect.field(value, 'character') == null ? Reflect.field(value, 'id') : Reflect.field(value, 'character'));
-						slot = switch(target)
-						{
-							case 'bf' | 'boyfriend' | 'player' | '0': 'bf';
-							case 'gf' | 'girlfriend' | '2': 'gf';
-							default: 'dad';
-						}
+						case 'bf' | 'boyfriend' | 'player' | '0': 'bf';
+						case 'gf' | 'girlfriend' | '2': 'gf';
+						default: 'dad';
 					}
+					// o Psych precisa do nome do personagem já convertido
+					if(FileSystem.exists('$root/data/characters/$next.json')) next = character(next, slot, stageInfo).name;
 					ModImporter.addEvent(root, events, time, 'Change Character', slot, next);
-				case 'FlashCamera' | 'Flash':
-					ModImporter.addEvent(root, events, time, 'Add Camera Zoom', '0.015', '0.03');
-					ModImporter.addEvent(root, events, time, 'Screen Flash',
+				case 'FlashCamera' | 'Flash' | 'FadeCamera' | 'Fade':
+					var effect:String = ((event.e : String).indexOf('Flash') == 0) ? 'Screen Flash' : 'Camera Fade';
+					var color:Dynamic = value == null ? null : Reflect.field(value, 'color');
+					ModImporter.addEvent(root, events, time, effect,
 						Std.string(num(value == null ? null : Reflect.field(value, 'duration'), 0.5)),
-						value == null || Reflect.field(value, 'color') == null ? 'FFFFFF' : Std.string(Reflect.field(value, 'color')));
-				case 'FadeCamera' | 'Fade':
-					ModImporter.addEvent(root, events, time, 'Camera Fade',
-						Std.string(num(value == null ? null : Reflect.field(value, 'duration'), 1)),
-						value == null || Reflect.field(value, 'color') == null ? '000000' : Std.string(Reflect.field(value, 'color')));
-				case 'SetProperty' | 'PropertyTween':
-					if(value != null)
-						ModImporter.addEvent(root, events, time, event.e,
-							Std.string(Reflect.field(value, 'property') == null ? Reflect.field(value, 'key') : Reflect.field(value, 'property')),
-							Std.string(Reflect.field(value, 'value') == null ? Reflect.field(value, 'to') : Reflect.field(value, 'value')));
+						color == null ? (effect == 'Screen Flash' ? 'FFFFFF' : '000000') : Std.string(color));
 				case 'PlaySound' | 'Sound':
 					if(value != null)
 						ModImporter.addEvent(root, events, time, 'Play Sound',
