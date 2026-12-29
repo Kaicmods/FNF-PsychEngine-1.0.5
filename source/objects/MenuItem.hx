@@ -7,7 +7,18 @@ class MenuItem extends FlxSprite
 	public function new(x:Float, y:Float, weekName:String = '')
 	{
 		super(x, y);
-		loadGraphic(Paths.image('storymenu/' + weekName));
+		var week = backend.WeekData.weeksLoaded.get(weekName);
+		var key:String = (week != null && week.titleImage != null) ? week.titleImage : 'storymenu/' + weekName;
+		if(Paths.fileExists('images/$key.png', IMAGE))
+			loadGraphic(Paths.image(key));
+		else // sem imagem de título: escreve o nome da week
+		{
+			var text:FlxText = new FlxText(0, 0, 0, (week != null && week.storyName != null && week.storyName.length > 0 ? week.storyName : weekName).toUpperCase());
+			text.setFormat(Paths.font('vcr.ttf'), 64, FlxColor.WHITE);
+			text.drawFrame(true);
+			loadGraphic(text.pixels.clone());
+			text.destroy();
+		}
 		antialiasing = ClientPrefs.data.antialiasing;
 		//trace('Test added: ' + WeekData.getWeekNumber(weekNum) + ' (' + weekNum + ')');
 	}

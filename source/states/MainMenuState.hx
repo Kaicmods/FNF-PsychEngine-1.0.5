@@ -308,7 +308,7 @@ class MainMenuState extends MusicBeatState
 				FlxG.mouse.visible = false;
 
 				if (ClientPrefs.data.flashing)
-					FlxFlicker.flicker(magenta, 0.45, 0.1, false);
+					FlxFlicker.flicker(magenta, 1.1, 0.15, false);
 
 				var item:FlxSprite;
 				var option:String;
@@ -327,7 +327,7 @@ class MainMenuState extends MusicBeatState
 						item = rightItem;
 				}
 
-				FlxFlicker.flicker(item, 0.35, 0.05, false, false, function(flick:FlxFlicker)
+				FlxFlicker.flicker(item, 1, 0.06, false, false, function(flick:FlxFlicker)
 				{
 					switch (option)
 					{

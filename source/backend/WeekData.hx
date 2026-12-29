@@ -18,6 +18,9 @@ typedef WeekFile =
 	var hideStoryMode:Bool;
 	var hideFreeplay:Bool;
 	var difficulties:String;
+	@:optional var titleImage:String;
+	@:optional var bgColor:String;
+	@:optional var props:Array<Dynamic>;
 }
 
 class WeekData {
@@ -37,6 +40,9 @@ class WeekData {
 	public var hideStoryMode:Bool;
 	public var hideFreeplay:Bool;
 	public var difficulties:String;
+	public var titleImage:String;
+	public var bgColor:String;
+	public var props:Array<Dynamic>;
 
 	public var fileName:String;
 
@@ -134,6 +140,15 @@ class WeekData {
 				}
 			}
 		}
+
+		// weeks no formato V-Slice (data/levels)
+		for (i in 0...directories.length) {
+			var levels:String = directories[i] + 'data/levels/';
+			if(!FileSystem.exists(levels)) continue;
+			for (file in FileSystem.readDirectory(levels))
+				if(file.endsWith('.json'))
+					addWeek(file.substr(0, file.length - 5), levels + file, directories[i], i, originalLength);
+		}
 		#end
 	}
 
@@ -175,7 +190,9 @@ class WeekData {
 			var content:String = File.getContent(path);
 			if(content != null && content.length > 0)
 			{
-				var data:WeekFile = cast tjson.TJSON.parse(content);
+				var parsed:Dynamic = tjson.TJSON.parse(content);
+				if(VSliceLevel.isLevel(parsed)) parsed = VSliceLevel.convert(parsed, path);
+				var data:WeekFile = cast parsed;
 				weekCache.set(path, {time: time, data: data});
 				return data;
 			}
