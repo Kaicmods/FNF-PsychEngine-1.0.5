@@ -3,6 +3,7 @@ package states;
 import flixel.FlxObject;
 import flixel.util.FlxSort;
 import objects.Bar;
+import objects.MenuFX;
 
 #if ACHIEVEMENTS_ALLOWED
 class AchievementsMenuState extends MusicBeatState
@@ -17,6 +18,8 @@ class AchievementsMenuState extends MusicBeatState
 	public var progressBar:Bar;
 
 	var camFollow:FlxObject;
+	var frame:FlxSprite;
+	var intro:Float = 0;
 
 	var MAX_PER_ROW:Int = 4;
 
@@ -47,6 +50,7 @@ class AchievementsMenuState extends MusicBeatState
 		menuBG.screenCenter();
 		menuBG.scrollFactor.set();
 		add(menuBG);
+		add(MenuFX.grid());
 
 		grpOptions = new FlxSpriteGroup();
 		grpOptions.scrollFactor.x = 0;
@@ -77,25 +81,35 @@ class AchievementsMenuState extends MusicBeatState
 			spr.x += 180 * ((grpOptions.members.length % MAX_PER_ROW) - MAX_PER_ROW/2) + spr.width / 2 + 15;
 			spr.ID = grpOptions.members.length;
 			spr.antialiasing = hasAntialias;
+			spr.scale.set(0, 0); // aparecem uma a uma
 			grpOptions.add(spr);
 		}
 		#if MODS_ALLOWED Mods.loadTopMod(); #end
 
-		var box:FlxSprite = new FlxSprite(0, -30).makeGraphic(1, 1, FlxColor.BLACK);
-		box.scale.set(grpOptions.width + 60, grpOptions.height + 60);
-		box.updateHitbox();
-		box.alpha = 0.6;
-		box.scrollFactor.x = 0;
-		box.screenCenter(X);
-		add(box);
+		var rows:Int = Std.int(Math.max(1, Math.ceil(options.length / MAX_PER_ROW)));
+		var back:FlxSprite = MenuFX.panel(0, -30, 180 * MAX_PER_ROW + 60, 180 * rows + 40);
+		back.scrollFactor.set(0, 1);
+		back.screenCenter(X);
+		add(back);
+
+		frame = MenuFX.panel(0, 0, 170, 170, 0x66FFFFFF);
+		frame.scrollFactor.set(0, 1);
+		frame.visible = false;
+		add(frame);
 		add(grpOptions);
 
-		var box:FlxSprite = new FlxSprite(0, 570).makeGraphic(1, 1, FlxColor.BLACK);
-		box.scale.set(FlxG.width, FlxG.height - box.y);
-		box.updateHitbox();
-		box.alpha = 0.6;
-		box.scrollFactor.set();
+		var box:FlxSprite = MenuFX.panel(20, 566, FlxG.width - 40, 146, 0xD0101020);
 		add(box);
+
+		var done:Int = 0;
+		for (option in options)
+			if(option.unlocked) done++;
+		var header:FlxSprite = MenuFX.panel(20, 16, 230, 48);
+		add(header);
+		var counter:FlxText = new FlxText(header.x, header.y + 12, header.width, '$done / ${options.length}', 24);
+		counter.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.WHITE, CENTER);
+		counter.scrollFactor.set();
+		add(counter);
 		
 		nameText = new FlxText(50, box.y + 10, FlxG.width - 100, "", 32);
 		nameText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER);
@@ -209,6 +223,34 @@ class AchievementsMenuState extends MusicBeatState
 			goingBack = true;
 		}
 		super.update(elapsed);
+		animateIcons(elapsed);
+	}
+
+	function animateIcons(elapsed:Float)
+	{
+		intro += elapsed;
+		var ease:Float = MenuFX.ease(elapsed, 14);
+		for (spr in grpOptions.members)
+		{
+			if(intro < spr.ID * 0.03) continue;
+			var size:Float = spr.ID == curSelected ? 1.12 : 0.92;
+			var now:Float = FlxMath.lerp(spr.scale.x, size, ease);
+			spr.scale.set(now, now);
+		}
+
+		var target:FlxSprite = grpOptions.members[curSelected];
+		if(target == null) return;
+		var x:Float = target.x + (target.width - frame.width) / 2;
+		var y:Float = target.y + (target.height - frame.height) / 2;
+		if(!frame.visible)
+		{
+			frame.setPosition(x, y);
+			frame.visible = true;
+		}
+		frame.setPosition(FlxMath.lerp(frame.x, x, ease), FlxMath.lerp(frame.y, y, ease));
+		frame.alpha = 0.75 + Math.sin(intro * 4) * 0.25;
+
+		nameText.alpha = descText.alpha = FlxMath.lerp(nameText.alpha, 1, ease);
 	}
 
 	public var barTween:FlxTween = null;
@@ -218,6 +260,7 @@ class AchievementsMenuState extends MusicBeatState
 		var hasProgress = options[curSelected].maxProgress > 0;
 		nameText.text = options[curSelected].displayName;
 		descText.text = options[curSelected].description;
+		nameText.alpha = descText.alpha = 0;
 		progressTxt.visible = progressBar.visible = hasProgress;
 
 		if(barTween != null) barTween.cancel();

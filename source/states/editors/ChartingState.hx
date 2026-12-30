@@ -532,6 +532,16 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		].join('\n');
 		fullTipText.screenCenter();
 		add(fullTipText);
+		if(ClientPrefs.data.chartLite) // opcao em Options > Graphics
+		{
+			bg.visible = false;
+			tipText.visible = false;
+			infoBox.isMinimized = true;
+			mainBox.isMinimized = true;
+			waveformEnabled = false;
+			updateWaveform();
+		}
+
 		super.create();
 	}
 
@@ -673,6 +683,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var backupLimit:Int = 10;
 
 	var lastBeatHit:Int = 0;
+	var infoTimer:Float = 0;
 	override function update(elapsed:Float)
 	{
 		if(!fileDialog.completed)
@@ -1430,19 +1441,25 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		if(Conductor.songPosition != lastTime || forceDataUpdate)
 		{
-			var curTime:String = FlxStringUtil.formatTime(Conductor.songPosition / 1000, true);
-			var songLength:String = (FlxG.sound.music != null) ? FlxStringUtil.formatTime(FlxG.sound.music.length / 1000, true) : '???';
-			var str:String =  '$curTime / $songLength' +
-							  '\n\nSection: $curSec' +
-							  '\nBeat: $curBeat' +
-							  '\nStep: $curStep' +
-							  '\n\nBeat Snap: ${curQuant} / 16' +
-							  '\nSelected: ${selectedNotes.length}';
-
-			if(str != infoText.text)
+			// tocando: o texto e refeito so 10x por segundo (redesenhar FlxText pesa)
+			infoTimer -= elapsed;
+			if(infoTimer <= 0 || forceDataUpdate || FlxG.sound.music == null || !FlxG.sound.music.playing)
 			{
-				infoText.text = str;
-				if(infoText.autoSize) infoText.autoSize = false;
+				infoTimer = 0.1;
+				var curTime:String = FlxStringUtil.formatTime(Conductor.songPosition / 1000, true);
+				var songLength:String = (FlxG.sound.music != null) ? FlxStringUtil.formatTime(FlxG.sound.music.length / 1000, true) : '???';
+				var str:String =  '$curTime / $songLength' +
+								  '\n\nSection: $curSec' +
+								  '\nBeat: $curBeat' +
+								  '\nStep: $curStep' +
+								  '\n\nBeat Snap: ${curQuant} / 16' +
+								  '\nSelected: ${selectedNotes.length}';
+
+				if(str != infoText.text)
+				{
+					infoText.text = str;
+					if(infoText.autoSize) infoText.autoSize = false;
+				}
 			}
 
 			var vortexPlaying:Bool = (vortexEnabled && FlxG.sound.music != null && FlxG.sound.music.playing);
@@ -5298,6 +5315,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		var length:Int = leftLength > rightLength ? leftLength : rightLength;
 
+		var line:Rectangle = new Rectangle(); // um so, em vez de um por linha
+		waveformSprite.pixels.lock();
 		for (index in 0...length)
 		{
 			var lmin:Float = FlxMath.bound(((index < wavData[0][0].length && index >= 0) ? wavData[0][0][index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
@@ -5306,8 +5325,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			var rmin:Float = FlxMath.bound(((index < wavData[1][0].length && index >= 0) ? wavData[1][0][index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
 			var rmax:Float = FlxMath.bound(((index < wavData[1][1].length && index >= 0) ? wavData[1][1][index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
 
-			waveformSprite.pixels.fillRect(new Rectangle(hSize - (lmin + rmin), index * size, (lmin + rmin) + (lmax + rmax), size), FlxColor.WHITE);
+			line.setTo(hSize - (lmin + rmin), index * size, (lmin + rmin) + (lmax + rmax), size);
+			waveformSprite.pixels.fillRect(line, FlxColor.WHITE);
 		}
+		waveformSprite.pixels.unlock();
 		#else
 		waveformSprite.visible = false;
 		#end

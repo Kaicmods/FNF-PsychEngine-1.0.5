@@ -8,6 +8,7 @@ import flixel.input.gamepad.FlxGamepadManager;
 import objects.CheckboxThingie;
 import objects.AttachedText;
 import options.Option;
+import objects.MenuFX;
 import backend.InputFormatter;
 
 class BaseOptionsMenu extends MusicBeatSubstate
@@ -27,6 +28,8 @@ class BaseOptionsMenu extends MusicBeatSubstate
 	public var rpcTitle:String;
 
 	public var bg:FlxSprite;
+	var highlight:FlxSprite;
+	var baseX:Array<Float> = [];
 	public function new()
 	{
 		super();
@@ -43,6 +46,11 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		bg.screenCenter();
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		add(bg);
+		add(MenuFX.grid());
+
+		// barra da linha escolhida
+		highlight = MenuFX.panel(60, 232, FlxG.width - 120, 104, 0x80101020);
+		add(highlight);
 
 		// avoids lagspikes while scrolling through menus!
 		grpOptions = new FlxTypedGroup<Alphabet>();
@@ -54,8 +62,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		checkboxGroup = new FlxTypedGroup<CheckboxThingie>();
 		add(checkboxGroup);
 
-		descBox = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
-		descBox.alpha = 0.6;
+		descBox = MenuFX.panel(40, 560, FlxG.width - 80, 140);
 		add(descBox);
 
 		var titleText:Alphabet = new Alphabet(75, 45, title, true);
@@ -97,6 +104,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 				grpTexts.add(valueText);
 				optionsArray[i].child = valueText;
 			}
+			baseX.push(optionText.startPosition.x);
 			//optionText.snapToPosition(); //Don't ignore me when i ask for not making a fucking pull request to uncomment this line ok
 			updateTextFrom(optionsArray[i]);
 		}
@@ -107,6 +115,9 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		// entrada animada: as opções chegam deslizando
 		for (num => item in grpOptions.members)
 			item.x -= 500 + num * 120;
+
+		highlight.scale.x = 0; // a barra abre do meio
+		descBox.y += 180; // o painel sobe
 	}
 
 	public function addOption(option:Option) {
@@ -127,6 +138,15 @@ class BaseOptionsMenu extends MusicBeatSubstate
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
+
+		var ease:Float = MenuFX.ease(elapsed);
+		highlight.scale.x = FlxMath.lerp(highlight.scale.x, 1, ease);
+		highlight.scale.y = FlxMath.lerp(highlight.scale.y, 1, ease);
+		descBox.y = FlxMath.lerp(descBox.y, 560, ease);
+		descText.offset.y = FlxMath.lerp(descText.offset.y, 0, ease);
+		descText.alpha = FlxMath.lerp(descText.alpha, 1, ease);
+		for (num => item in grpOptions.members) // a escolhida avanca para a direita
+			item.startPosition.x = FlxMath.lerp(item.startPosition.x, baseX[num] + (num == curSelected ? 36 : 0), ease);
 
 		if(bindingKey)
 		{
@@ -496,9 +516,9 @@ class BaseOptionsMenu extends MusicBeatSubstate
 			if(text.ID == curSelected) text.alpha = 1;
 		}
 
-		descBox.setPosition(descText.x - 10, descText.y - 10);
-		descBox.setGraphicSize(Std.int(descText.width + 20), Std.int(descText.height + 25));
-		descBox.updateHitbox();
+		descText.alpha = 0;
+		descText.offset.y = -14;
+		highlight.scale.y = 0.75; // "pulo" ao trocar
 
 		curOption = optionsArray[curSelected]; //shorter lol
 		FlxG.sound.play(Paths.sound('scrollMenu'));

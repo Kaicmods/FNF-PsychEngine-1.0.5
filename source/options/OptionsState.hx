@@ -2,12 +2,14 @@ package options;
 
 import states.MainMenuState;
 import backend.StageData;
+import objects.MenuFX;
 
 class OptionsState extends MusicBeatState
 {
 	var options:Array<String> = [
 		'Note Colors',
 		'HUD Editor',
+		'Fan Guide',
 		'Controls',
 		'Adjust Delay and Combo',
 		'Graphics',
@@ -15,29 +17,18 @@ class OptionsState extends MusicBeatState
 		'Gameplay'
 		#if TRANSLATIONS_ALLOWED , 'Language' #end
 	];
-	// posição na lista -> pasta do mod que tem opções próprias
-	var modEntries:Map<Int, String> = new Map<Int, String>();
 	private var grpOptions:FlxTypedGroup<Alphabet>;
 	private static var curSelected:Int = 0;
 	public static var menuBG:FlxSprite;
 	public static var onPlayState:Bool = false;
 
 	function openSelectedSubstate(label:String) {
-		#if MODS_ALLOWED
-		if(modEntries.exists(curSelected))
-		{
-			var folder:String = modEntries.get(curSelected);
-			var modOptions = psychlua.LuaUtils.loadModOptions(folder);
-			if(modOptions != null)
-				openSubState(new options.ModSettingsSubState(modOptions, folder, label));
-			return;
-		}
-		#end
-
 		switch(label)
 		{
 			case 'Note Colors':
 				openSubState(new options.NotesColorSubState());
+			case 'Fan Guide':
+				openSubState(new options.GuideSubState());
 			case 'HUD Editor':
 				openSubState(new options.HudEditorSubState());
 			case 'Controls':
@@ -57,6 +48,7 @@ class OptionsState extends MusicBeatState
 
 	var selectorLeft:Alphabet;
 	var selectorRight:Alphabet;
+	var pill:FlxSprite;
 
 	override function create()
 	{
@@ -71,26 +63,20 @@ class OptionsState extends MusicBeatState
 
 		bg.screenCenter();
 		add(bg);
+		add(MenuFX.grid());
+
+		pill = MenuFX.panel(0, (FlxG.height - 90) / 2, 800, 90);
+		pill.screenCenter(X);
+		pill.x += 40;
+		pill.scale.x = 0;
+		add(pill);
 
 		grpOptions = new FlxTypedGroup<Alphabet>();
 		add(grpOptions);
 
-		#if MODS_ALLOWED
-		for (folder in Mods.parseList().enabled)
-		{
-			if(psychlua.LuaUtils.loadModOptions(folder) == null)
-				continue;
-
-			var pack:Dynamic = Mods.getPack(folder);
-			modEntries.set(options.length, folder);
-			options.push(pack != null && pack.name != null ? pack.name : folder);
-		}
-		#end
-
 		for (num => option in options)
 		{
-			var name:String = modEntries.exists(num) ? option : Language.getPhrase('options_$option', option);
-			var optionText:Alphabet = new Alphabet(0, 0, name, true);
+			var optionText:Alphabet = new Alphabet(0, 0, Language.getPhrase('options_$option', option), true);
 			optionText.screenCenter();
 			optionText.y += (92 * (num - (options.length / 2))) + 45;
 			optionText.x += num % 2 == 0 ? -700 : 700; // entrada pelos lados
@@ -124,6 +110,8 @@ class OptionsState extends MusicBeatState
 		var ease:Float = 1 - Math.exp(-elapsed * 12);
 		for (item in grpOptions.members)
 		{
+			if(item.targetY == 0) // a barra acompanha a largura do texto
+				pill.scale.x = FlxMath.lerp(pill.scale.x, (item.width + 180) / 800, ease);
 			var selected:Bool = item.targetY == 0;
 			item.y = FlxMath.lerp(item.y, (FlxG.height - item.height) / 2 + 92 * item.targetY, ease);
 			item.x = FlxMath.lerp(item.x, (FlxG.width - item.width) / 2 + (selected ? 40 : 0), ease);
