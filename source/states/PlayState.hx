@@ -511,8 +511,9 @@ class PlayState extends MusicBeatState
 		opponentPlay = ClientPrefs.getGameplaySetting('opponentplay');
 		backend.LowSprites.reduced = 0;
 		backend.LowSprites.skipped = [];
-		// chart com teclas próprias (importado) manda no número de teclas
-		Mania.setKeys(SONG != null && SONG.keys != null ? SONG.keys : ClientPrefs.getGameplaySetting('mania'));
+		// chart feito com outra quantidade de teclas manda no modificador Mania
+		var chartMania:Bool = SONG != null && SONG.mania != null && SONG.mania != 4;
+		Mania.setKeys(chartMania ? SONG.mania : ClientPrefs.getGameplaySetting('mania'));
 		keysArray = Mania.binds(Mania.keys);
 		strumsBlocked = [];
 
@@ -662,8 +663,7 @@ class PlayState extends MusicBeatState
 				#end
 
 				#if HSCRIPT_ALLOWED
-				// .hx de mod V-Slice não é script do Psych
-				if(file.toLowerCase().endsWith('.hx') && !FileSystem.exists(folder + '../_polymod_meta.json'))
+				if(file.toLowerCase().endsWith('.hx'))
 					initHScript(folder + file);
 				#end
 			}
@@ -1591,8 +1591,8 @@ class PlayState extends MusicBeatState
 		var daBpm:Float = Conductor.bpm;
 	
 		Mania.resetChart();
-		var nativeKeys:Bool = SONG.keys != null;
-		totalColumns = nativeKeys ? Mania.keys : 4;
+		var chartMania:Bool = SONG.mania != null && SONG.mania != 4;
+		totalColumns = chartMania ? Mania.keys : 4;
 		var laneOrder:Array<Int> = Mania.laneOrder(ClientPrefs.getGameplaySetting('mirrornotes') == true,
 			ClientPrefs.getGameplaySetting('randomnotes') == true);
 		for (section in sectionsData)
@@ -1619,7 +1619,7 @@ class PlayState extends MusicBeatState
 
 				var gottaHitNote:Bool = (songNotes[1] < totalColumns) != opponentPlay;
 
-				var lane:Int = nativeKeys ? noteColumn : Mania.rechart(noteColumn, gottaHitNote, spawnTime, holdLength);
+				var lane:Int = chartMania ? noteColumn : Mania.rechart(noteColumn, gottaHitNote, spawnTime, holdLength);
 				if(lane < 0) continue;
 				lane = laneOrder[lane];
 				noteColumn = Mania.dir(lane);

@@ -17,7 +17,7 @@ class VSliceLevel
 
 		var songs:Array<Dynamic> = [];
 		for (id in (data.songs : Array<Dynamic>))
-			songs.push([ModImporter.format(Std.string(id)), 'face', [146, 113, 253]]);
+			songs.push(songEntry(root, ModImporter.format(Std.string(id))));
 
 		// só mostra as dificuldades que a primeira música realmente tem
 		var diffs:Array<String> = [];
@@ -46,9 +46,37 @@ class VSliceLevel
 		return {
 			songs: songs, weekCharacters: ['', '', ''], weekBackground: '', weekBefore: '',
 			storyName: data.name, weekName: data.name, startUnlocked: true, hiddenUntilUnlocked: false,
-			hideStoryMode: data.visible == false, hideFreeplay: imported, difficulties: diffs.join(','),
+			hideStoryMode: true, // músicas do V-Slice ficam só no Freeplay
+			hideFreeplay: imported, difficulties: diffs.join(','),
 			titleImage: title, bgColor: data.background, props: props
 		};
+	}
+
+	// ícone e cor do oponente para o Freeplay
+	static function songEntry(root:String, song:String):Array<Dynamic>
+	{
+		var icon:String = 'face';
+		var color:Array<Int> = [146, 113, 253];
+		for (file in [song, '$song-hard', '$song-easy'])
+		{
+			var path:String = '$root/data/$song/$file.json';
+			if(!FileSystem.exists(path)) continue;
+			try
+			{
+				var chart:Dynamic = tjson.TJSON.parse(File.getContent(path));
+				if(chart.song != null && !Std.isOfType(chart.song, String)) chart = chart.song;
+				var character:String = '$root/characters/${chart.player2}.json';
+				if(FileSystem.exists(character))
+				{
+					var json:Dynamic = tjson.TJSON.parse(File.getContent(character));
+					if(json.healthicon != null) icon = json.healthicon;
+					if(json.healthbar_colors != null) color = json.healthbar_colors;
+				}
+			}
+			catch(e:Dynamic) trace('ERROR! icone de $song: $e');
+			break;
+		}
+		return [song, icon, color];
 	}
 	#end
 }

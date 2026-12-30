@@ -20,6 +20,7 @@ class Mania
 	static function get_scale():Float return spacing / 112;
 	static function get_offset():Float return (448 - keys * spacing) / 2;
 	public static function dir(lane:Int):Int return dirs[keys - 1][lane];
+	public static function dirFor(count:Int, lane:Int):Int return dirs[count - 1][lane];
 
 	public static function setKeys(value:Dynamic)
 		keys = Std.int(Math.max(1, Math.min(9, value == null ? 4 : value)));

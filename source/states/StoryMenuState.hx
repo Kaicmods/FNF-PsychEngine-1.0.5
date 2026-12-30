@@ -6,7 +6,6 @@ import backend.Song;
 
 import flixel.group.FlxGroup;
 import flixel.graphics.FlxGraphic;
-import flixel.math.FlxRect;
 
 import objects.MenuItem;
 import objects.MenuCharacter;
@@ -37,35 +36,22 @@ class StoryMenuState extends MusicBeatState
 
 	var grpLocks:FlxTypedGroup<FlxSprite>;
 
+	var bgColorSprite:FlxSprite;
+	var accentBar:FlxSprite;
+	var txtCounter:FlxText;
+	var grpProps:FlxTypedGroup<FlxSprite>;
+	var propsWeek:String = null;
+	var slides:Array<{obj:FlxSprite, x:Float, y:Float}> = [];
+	var inputLocked:Bool = true;
+	var leaving:Bool = false;
+	var currentColor:FlxColor = 0xFFF9CF51;
+
 	var difficultySelectors:FlxGroup;
 	var sprDifficulty:FlxSprite;
 	var leftArrow:FlxSprite;
 	var rightArrow:FlxSprite;
 
 	var loadedWeeks:Array<WeekData> = [];
-
-	// Animações de entrada, saída e seleção
-	static inline var INTRO_TIME:Float = 1.2;
-	static inline var EXIT_TIME:Float = 0.65;
-	static inline var TEARDOWN_START:Float = 0.85;
-
-	var phase:MenuPhase = INTRO;
-	var animTime:Float = 0;
-
-	var bgYellow:FlxSprite;
-	var blackBar:FlxSprite;
-	var tracksSprite:FlxSprite;
-	var curtain:FlxTypedGroup<FlxSprite>;
-	var hasBackground:Bool = true;
-
-	// posições "no lugar", para onde/de onde as coisas se movem
-	var itemY:Array<Float> = [];
-	var charHomeY:Array<Float> = [];
-	var tracksHomeX:Float = 0;
-	var listHomeX:Float = 0;
-	var leftHomeX:Float = 0;
-	var diffHomeX:Float = 0;
-	var rightHomeX:Float = 0;
 
 	override function create()
 	{
@@ -101,14 +87,16 @@ class StoryMenuState extends MusicBeatState
 		txtWeekTitle.alpha = 0.7;
 
 		var ui_tex = Paths.getSparrowAtlas('campaign_menu_UI_assets');
-		bgYellow = new FlxSprite(0, 56).makeGraphic(FlxG.width, 386, 0xFFF9CF51);
+		var bgYellow:FlxSprite = new FlxSprite(0, 56).makeGraphic(FlxG.width, 386, FlxColor.WHITE);
+		bgYellow.color = currentColor;
+		bgColorSprite = bgYellow;
 		bgSprite = new FlxSprite(0, 56);
 
 		grpWeekText = new FlxTypedGroup<MenuItem>();
 		add(grpWeekText);
 
-		blackBar = new FlxSprite().makeGraphic(FlxG.width, 56, FlxColor.BLACK);
-		add(blackBar);
+		var blackBarThingie:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, 56, FlxColor.BLACK);
+		add(blackBarThingie);
 
 		grpWeekCharacters = new FlxTypedGroup<MenuCharacter>();
 
@@ -143,7 +131,7 @@ class StoryMenuState extends MusicBeatState
 					lock.frames = ui_tex;
 					lock.animation.addByPrefix('lock', 'lock');
 					lock.animation.play('lock');
-					lock.ID = num; // índice no menu, não na lista de weeks (há weeks escondidas)
+					lock.ID = i;
 					grpLocks.add(lock);
 				}
 				num++;
@@ -191,18 +179,19 @@ class StoryMenuState extends MusicBeatState
 
 		add(bgYellow);
 		add(bgSprite);
-
-		// Cortina: duas metades amarelas + duas metades da imagem
-		curtain = new FlxTypedGroup<FlxSprite>();
-		for (i in 0...2)
-			curtain.add(new FlxSprite(0, 56).makeGraphic(Math.ceil(FlxG.width / 2), 386, 0xFFF9CF51));
-		for (i in 0...2)
-			curtain.add(new FlxSprite(0, 56));
-		add(curtain);
-
+		grpProps = new FlxTypedGroup<FlxSprite>();
+		add(grpProps);
 		add(grpWeekCharacters);
 
-		tracksSprite = new FlxSprite(FlxG.width * 0.07 + 100, bgSprite.y + 425).loadGraphic(Paths.image('Menu_Tracks'));
+		accentBar = new FlxSprite(0, 442).makeGraphic(FlxG.width, 6, FlxColor.WHITE);
+		accentBar.color = currentColor;
+		add(accentBar);
+
+		var panel:FlxSprite = new FlxSprite(FlxG.width * 0.15 - 160, 466).makeGraphic(320, 240, 0xFF17171F);
+		add(panel);
+		slide(panel, -600, 0);
+
+		var tracksSprite:FlxSprite = new FlxSprite(FlxG.width * 0.07 + 100, bgSprite.y + 425).loadGraphic(Paths.image('Menu_Tracks'));
 		tracksSprite.antialiasing = ClientPrefs.data.antialiasing;
 		tracksSprite.x -= tracksSprite.width/2;
 		add(tracksSprite);
@@ -215,20 +204,32 @@ class StoryMenuState extends MusicBeatState
 		add(scoreText);
 		add(txtWeekTitle);
 
+		txtCounter = new FlxText(0, 14, FlxG.width, '', 24);
+		txtCounter.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.GRAY, CENTER);
+		add(txtCounter);
+
 		changeWeek();
 		changeDifficulty();
 
-		var offY:Float = grpWeekText.members[curWeek].targetY;
-		for (item in grpWeekText.members)
-			itemY.push(item.targetY - offY + 480);
+		// topo desce
+		slide(blackBarThingie, 0, -100);
+		slide(scoreText, 0, -100);
+		slide(txtWeekTitle, 0, -100);
+		slide(txtCounter, 0, -100);
+		// cortina do fundo
+		slide(bgColorSprite, -FlxG.width, 0);
+		slide(accentBar, FlxG.width, 0);
+		// músicas pela esquerda, dificuldade pela direita
+		slide(tracksSprite, -600, 0);
+		slide(txtTracklist, -600, 0);
+		slide(leftArrow, 600, 0);
+		slide(rightArrow, 600, 0);
+		slide(sprDifficulty, 600, 0);
+		for (i => char in grpWeekCharacters.members) slide(char, (i - 1) * 500, i == 1 ? 500 : 0);
 
-		// A própria entrada substitui o fade padrão
-		FlxTransitionableState.skipNextTransOut = true;
+		FlxTransitionableState.skipNextTransOut = true; // sem o fade preto: a animação é a entrada
 		super.create();
-
-		captureHome();
-		buildCurtain();
-		poseIntro(0);
+		playIntro();
 	}
 
 	override function closeSubState() {
@@ -262,19 +263,7 @@ class StoryMenuState extends MusicBeatState
 
 		// FlxG.watch.addQuick('font', scoreText.font);
 
-		// limita o passo para um engasgo não "comer" a animação
-		animTime += Math.min(elapsed, 1 / 30);
-
-		var justSkipped:Bool = false;
-		if (phase == INTRO && (controls.ACCEPT || controls.BACK))
-		{
-			animTime = INTRO_TIME;
-			poseIntro(animTime);
-			phase = IDLE;
-			justSkipped = !controls.BACK; // ENTER só pula; voltar já sai
-		}
-
-		if (phase == IDLE && !justSkipped)
+		if (!movedBack && !selectedWeek && !inputLocked)
 		{
 			var changeDiff = false;
 			if (controls.UI_UP_P)
@@ -330,11 +319,12 @@ class StoryMenuState extends MusicBeatState
 				selectWeek();
 		}
 
-		if (controls.BACK && phase == IDLE)
+		if (controls.BACK && !movedBack && !selectedWeek && !inputLocked)
 		{
 			FlxG.sound.play(Paths.sound('cancelMenu'));
-			persistentUpdate = true;
-			startPhase(EXITING);
+			movedBack = true;
+			playOutro();
+			new FlxTimer().start(0.55, function(_) MusicBeatState.switchState(new MainMenuState()));
 		}
 
 		super.update(elapsed);
@@ -342,182 +332,18 @@ class StoryMenuState extends MusicBeatState
 		var offY:Float = grpWeekText.members[curWeek].targetY;
 		for (num => item in grpWeekText.members)
 		{
-			itemY[num] = FlxMath.lerp(item.targetY - offY + 480, itemY[num], Math.exp(-elapsed * 10.2));
-			item.y = itemY[num];
-			item.visible = true;
+			if(!leaving) item.y = FlxMath.lerp(item.targetY - offY + 480, item.y, Math.exp(-elapsed * 10.2));
+			var size:Float = FlxMath.lerp(num == curWeek ? 1 : 0.8, item.scale.x, Math.exp(-elapsed * 12));
+			item.scale.set(size, size);
 		}
 
-		switch (phase)
-		{
-			case INTRO:
-				poseIntro(animTime);
-				if (animTime >= INTRO_TIME) phase = IDLE;
-
-			case EXITING:
-				poseExit(animTime, 0);
-				if (animTime >= EXIT_TIME) finishExit();
-
-			case CONFIRMING:
-				poseConfirm(animTime);
-				if (animTime >= TEARDOWN_START + EXIT_TIME + 0.1) finishConfirm();
-
-			default:
-		}
-
-		for (lock in grpLocks.members)
-		{
-			var item = grpWeekText.members[lock.ID];
-			lock.y = item.y + item.height/2 - lock.height/2;
-			lock.visible = item.visible;
-			lock.alpha = (phase == CONFIRMING) ? item.alpha : 1;
-		}
+		for (num => lock in grpLocks.members)
+			lock.y = grpWeekText.members[lock.ID].y + grpWeekText.members[lock.ID].height/2 - lock.height/2;
 	}
 
-	// ---------- animações ----------
-
-	inline function progress(time:Float, delay:Float, duration:Float):Float
-		return FlxMath.bound((time - delay) / duration, 0, 1);
-
-	function startPhase(newPhase:MenuPhase)
-	{
-		captureHome();
-		buildCurtain();
-		phase = newPhase;
-		animTime = 0;
-	}
-
-	function captureHome()
-	{
-		charHomeY = [for (char in grpWeekCharacters.members) char.y];
-		tracksHomeX = tracksSprite.x;
-		listHomeX = txtTracklist.x;
-		leftHomeX = leftArrow.x;
-		diffHomeX = sprDifficulty.x;
-		rightHomeX = rightArrow.x;
-	}
-
-	function buildCurtain()
-	{
-		if (!hasBackground) return;
-
-		for (i in 0...2)
-		{
-			var half:FlxSprite = curtain.members[2 + i];
-			half.loadGraphic(bgSprite.graphic);
-			half.antialiasing = bgSprite.antialiasing;
-			var w:Float = half.frameWidth / 2;
-			half.clipRect = new FlxRect(w * i, 0, w, half.frameHeight);
-		}
-	}
-
-	// Em todas: 1 = no lugar, 0 = fora de cena
-	function poseBar(p:Float)
-	{
-		var off:Float = -80 * (1 - p);
-		blackBar.y = off;
-		scoreText.y = 10 + off;
-		txtWeekTitle.y = 10 + off;
-	}
-
-	function poseCurtain(p:Float)
-	{
-		var closed:Bool = (p >= 1);
-		bgYellow.visible = closed;
-		bgSprite.visible = closed && hasBackground;
-
-		for (i => half in curtain.members)
-		{
-			var side:Int = (i % 2 == 0) ? -1 : 1;
-			var homeX:Float = (i < 2) ? (i * FlxG.width / 2) : bgSprite.x;
-			half.x = homeX + side * (FlxG.width / 2) * (1 - p);
-			half.visible = !closed && (i < 2 || hasBackground);
-		}
-	}
-
-	function poseCharacter(num:Int, p:Float)
-		grpWeekCharacters.members[num].y = charHomeY[num] + (FlxG.height + 100) * (1 - p);
-
-	function poseSides(p:Float)
-	{
-		var off:Float = 650 * (1 - p);
-		tracksSprite.x = tracksHomeX - off;
-		txtTracklist.x = listHomeX - off;
-		leftArrow.x = leftHomeX + off;
-		sprDifficulty.x = diffHomeX + off;
-		rightArrow.x = rightHomeX + off;
-	}
-
-	function poseWeek(num:Int, p:Float)
-	{
-		var item:MenuItem = grpWeekText.members[num];
-		// as weeks acima da atual ficam atrás do fundo; sem ele, precisam sumir
-		if (num < curWeek) item.visible = false;
-		else item.y = itemY[num] + (FlxG.height - 440) * (1 - p);
-	}
-
-	// posição na cascata, contando a partir da week selecionada
-	inline function cascadeIndex(num:Int):Int
-		return Std.int(FlxMath.bound(num - curWeek, 0, 5));
-
-	function poseIntro(t:Float)
-	{
-		poseBar(FlxEase.quartOut(progress(t, 0, 0.35)));
-		poseCurtain(FlxEase.cubeInOut(progress(t, 0.1, 0.45)));
-		for (i in 0...grpWeekCharacters.length)
-			poseCharacter(i, FlxEase.backOut(progress(t, 0.4 + i * 0.09, 0.45)));
-		for (num in 0...grpWeekText.length)
-			poseWeek(num, FlxEase.cubeOut(progress(t, 0.45 + cascadeIndex(num) * 0.07, 0.4)));
-		poseSides(FlxEase.cubeOut(progress(t, 0.5, 0.45)));
-
-		// batidinha quando a cortina fecha
-		FlxG.camera.zoom = 1 + 0.015 * Math.sin(Math.PI * progress(t, 0.55, 0.25));
-	}
-
-	function poseExit(t:Float, selectedDelay:Float)
-	{
-		for (num in 0...grpWeekText.length)
-		{
-			var delay:Float = cascadeIndex(num) * 0.04;
-			if (num == curWeek) delay = selectedDelay;
-			poseWeek(num, 1 - FlxEase.cubeIn(progress(t, delay, 0.3)));
-		}
-		for (i in 0...grpWeekCharacters.length)
-			poseCharacter(i, 1 - FlxEase.backIn(progress(t, 0.05 + i * 0.05, 0.4)));
-		poseSides(1 - FlxEase.cubeIn(progress(t, 0.05, 0.3)));
-		poseCurtain(1 - FlxEase.cubeInOut(progress(t, 0.25, 0.35)));
-		poseBar(1 - FlxEase.cubeIn(progress(t, 0.4, 0.25)));
-	}
-
-	function poseConfirm(t:Float)
-	{
-		FlxG.camera.zoom = 1 + 0.08 * FlxEase.cubeOut(progress(t, 0, 0.7));
-
-		var fade:Float = 1 - progress(t, 0.05, 0.3);
-		for (num => item in grpWeekText.members)
-			if (num != curWeek) item.alpha = 0.6 * fade;
-
-		if (t >= TEARDOWN_START)
-			poseExit(t - TEARDOWN_START, 0.3);
-	}
-
-	function finishExit()
-	{
-		phase = DONE;
-		FlxTransitionableState.skipNextTransIn = true; // já está tudo fora de cena
-		MusicBeatState.switchState(new MainMenuState());
-	}
-
-	function finishConfirm()
-	{
-		phase = DONE;
-		#if !SHOW_LOADING_SCREEN FlxG.sound.music.stop(); #end
-		FlxTransitionableState.skipNextTransIn = true;
-		LoadingState.loadAndSwitchState(new PlayState(), true);
-		FreeplayState.destroyFreeplayVocals();
-	}
-
-	var movedBack:Bool = false; // usado só na tela sem weeks
+	var movedBack:Bool = false;
 	var selectedWeek:Bool = false;
+	var stopspamming:Bool = false;
 
 	function selectWeek()
 	{
@@ -530,11 +356,29 @@ class StoryMenuState extends MusicBeatState
 				songArray.push(leWeek[i][0]);
 			}
 
-			// Nevermind that's stupid lmao
+			// confere os charts antes de começar: sem isso o jogo entra com SONG nulo e trava
+			var missing:Array<String> = [];
+			var postfix:String = Difficulty.getFilePath(curDifficulty);
+			if(postfix == null) postfix = '';
+			for (song in songArray)
+			{
+				var name:String = song.toLowerCase();
+				var ok:Bool = false;
+				try ok = Song.getChart(name + postfix, name) != null
+				catch(e:Dynamic) trace('ERROR! chart $name$postfix: $e');
+				if(!ok) missing.push('data/$name/$name$postfix.json');
+			}
+			if(missing.length > 0 || songArray.length < 1)
+			{
+				showError('CHART NAO ENCONTRADO:\n' + missing.join('\n'));
+				return;
+			}
+
 			try
 			{
 				PlayState.storyPlaylist = songArray;
 				PlayState.isStoryMode = true;
+				selectedWeek = true;
 	
 				var diffic = Difficulty.getFilePath(curDifficulty);
 				if(diffic == null) diffic = '';
@@ -548,21 +392,35 @@ class StoryMenuState extends MusicBeatState
 			catch(e:Dynamic)
 			{
 				trace('ERROR! $e');
+				selectedWeek = false; // não trava o menu se a música faltar
 				return;
 			}
 			
-			// só trava o menu depois que a música carregou sem erro
-			selectedWeek = true;
-			persistentUpdate = true;
-			FlxG.sound.play(Paths.sound('confirmMenu'));
-			if (ClientPrefs.data.flashing)
-				FlxG.camera.flash(FlxColor.WHITE, 0.45);
-
-			grpWeekText.members[curWeek].isFlashing = true;
-			for (char in grpWeekCharacters.members)
+			if (stopspamming == false)
 			{
-				if (char.character != '' && char.hasConfirmAnimation)
-					char.animation.play('confirm');
+				FlxG.sound.play(Paths.sound('confirmMenu'));
+
+				grpWeekText.members[curWeek].isFlashing = true;
+				for (prop in grpProps.members)
+					if(prop.animation.getByName('confirm') != null) prop.animation.play('confirm');
+				for (char in grpWeekCharacters.members)
+				{
+					if (char.character != '' && char.hasConfirmAnimation)
+					{
+						char.animation.play('confirm');
+					}
+				}
+				stopspamming = true;
+
+				if(ClientPrefs.data.flashing) FlxG.camera.flash(0x88FFFFFF, 0.4);
+				FlxTween.tween(FlxG.camera, {zoom: 1.08}, 0.5, {ease: FlxEase.quartOut});
+				for (num => item in grpWeekText.members)
+					if(num != curWeek) FlxTween.tween(item, {alpha: 0}, 0.25);
+				new FlxTimer().start(0.6, function(_)
+				{
+					playOutro();
+					FlxTween.tween(FlxG.camera, {zoom: 1}, 0.4, {ease: FlxEase.quadIn});
+				});
 			}
 
 			var directory = StageData.forceNextDirectory;
@@ -576,7 +434,12 @@ class StoryMenuState extends MusicBeatState
 				Paths.freeGraphicsFromMemory();
 			}
 			LoadingState.prepareToSong();
-			startPhase(CONFIRMING);
+			new FlxTimer().start(1, function(tmr:FlxTimer)
+			{
+				#if !SHOW_LOADING_SCREEN FlxG.sound.music.stop(); #end
+				LoadingState.loadAndSwitchState(new PlayState(), true);
+				FreeplayState.destroyFreeplayVocals();
+			});
 			
 			#if (MODS_ALLOWED && DISCORD_ALLOWED)
 			DiscordClient.loadModRPC();
@@ -646,15 +509,30 @@ class StoryMenuState extends MusicBeatState
 		}
 
 		bgSprite.visible = true;
-		hasBackground = true;
 		var assetName:String = leWeek.weekBackground;
 		if(assetName == null || assetName.length < 1) {
 			bgSprite.visible = false;
-			hasBackground = false;
 		} else {
 			bgSprite.loadGraphic(Paths.image('menubackgrounds/menu_' + assetName));
 		}
 		PlayState.storyWeek = curWeek;
+
+		var newColor:FlxColor = 0xFFF9CF51;
+		if(leWeek.bgColor != null)
+		{
+			var parsed:Null<FlxColor> = FlxColor.fromString(leWeek.bgColor);
+			if(parsed != null) newColor = parsed;
+		}
+		if(newColor != currentColor)
+		{
+			FlxTween.cancelTweensOf(bgColorSprite);
+			FlxTween.cancelTweensOf(accentBar);
+			FlxTween.color(bgColorSprite, 0.35, bgColorSprite.color, newColor);
+			FlxTween.color(accentBar, 0.35, accentBar.color, newColor);
+			currentColor = newColor;
+		}
+		txtCounter.text = '${curWeek + 1} / ${loadedWeeks.length}';
+		loadProps(leWeek);
 
 		Difficulty.loadFromWeek();
 		difficultySelectors.visible = unlocked;
@@ -671,6 +549,137 @@ class StoryMenuState extends MusicBeatState
 			curDifficulty = newPos;
 		}
 		updateText();
+	}
+
+	var errorText:FlxText;
+	function showError(message:String)
+	{
+		FlxG.sound.play(Paths.sound('cancelMenu'));
+		if(errorText == null)
+		{
+			errorText = new FlxText(40, 0, FlxG.width - 80, '', 28);
+			errorText.setFormat(Paths.font("vcr.ttf"), 28, FlxColor.WHITE, CENTER);
+			errorText.setBorderStyle(OUTLINE, FlxColor.BLACK, 3);
+			add(errorText);
+		}
+		errorText.text = message;
+		errorText.screenCenter(Y);
+		errorText.alpha = 1;
+		FlxTween.cancelTweensOf(errorText);
+		FlxTween.tween(errorText, {alpha: 0}, 0.5, {startDelay: 5});
+	}
+
+	// ---------- animações de entrada e saída ----------
+	function slide(obj:FlxSprite, x:Float, y:Float)
+		slides.push({obj: obj, x: x, y: y});
+
+	function playIntro()
+	{
+		for (num => item in grpWeekText.members)
+			item.y = FlxG.height + 150 + num * 120;
+
+		for (i => data in slides)
+		{
+			var obj:FlxSprite = data.obj;
+			var endX:Float = obj.x;
+			obj.x += data.x;
+			var values:Dynamic = {x: endX};
+			if(data.y != 0) // só mexe no Y quando precisa (a dificuldade tem tween próprio)
+			{
+				Reflect.setField(values, 'y', obj.y);
+				obj.y += data.y;
+			}
+			FlxTween.tween(obj, values, 0.55, {ease: FlxEase.backOut, startDelay: Math.min(i * 0.025, 0.3)});
+		}
+
+		for (i => prop in grpProps.members)
+		{
+			FlxTween.cancelTweensOf(prop);
+			var endX:Float = prop.x + 30;
+			var endY:Float = prop.y;
+			var endAlpha:Float = week().props[i] == null || week().props[i].alpha == null ? 1 : week().props[i].alpha;
+			prop.x = endX;
+			prop.y = endY + 450;
+			prop.alpha = 0;
+			FlxTween.tween(prop, {y: endY, alpha: endAlpha}, 0.6, {ease: FlxEase.backOut, startDelay: 0.2 + i * 0.08});
+		}
+
+		new FlxTimer().start(0.75, function(_) inputLocked = false);
+	}
+
+	inline function week():WeekData
+		return loadedWeeks[curWeek];
+
+	function playOutro()
+	{
+		leaving = true;
+		for (data in slides)
+		{
+			FlxTween.cancelTweensOf(data.obj);
+			FlxTween.tween(data.obj, {x: data.obj.x + data.x, y: data.obj.y + data.y}, 0.4, {ease: FlxEase.backIn});
+		}
+		for (i => prop in grpProps.members)
+		{
+			FlxTween.cancelTweensOf(prop);
+			FlxTween.tween(prop, {y: prop.y + 450, alpha: 0}, 0.4, {ease: FlxEase.backIn, startDelay: i * 0.04});
+		}
+		for (num => item in grpWeekText.members)
+			FlxTween.tween(item, {y: FlxG.height + 150}, 0.4, {ease: FlxEase.backIn, startDelay: Math.min(Math.abs(num - curWeek) * 0.04, 0.12)});
+	}
+
+	// props do V-Slice (imagens do topo)
+	function loadProps(week:WeekData)
+	{
+		if(propsWeek == week.fileName) return;
+		propsWeek = week.fileName;
+
+		for (old in grpProps.members)
+			if(old != null)
+			{
+				FlxTween.cancelTweensOf(old);
+				old.destroy();
+			}
+		grpProps.clear();
+		if(week.props == null) return;
+
+		for (i => data in week.props)
+		{
+			var path:String = data.assetPath;
+			if(path == null || !Paths.fileExists('images/$path.png', IMAGE)) continue;
+
+			var offsets:Array<Float> = data.offsets == null ? [0, 0] : data.offsets;
+			var x:Float = offsets[0] + FlxG.width * 0.25 * i;
+			var prop:FlxSprite = new FlxSprite(x - 30, offsets[1]);
+			var anims:Array<Dynamic> = data.animations;
+			if(anims != null && anims.length > 0)
+			{
+				prop.frames = Paths.getSparrowAtlas(path);
+				for (anim in anims)
+				{
+					var fps:Int = anim.frameRate == null ? 24 : Std.int(anim.frameRate);
+					var indices:Array<Int> = anim.frameIndices;
+					var loop:Bool = anim.name != 'confirm';
+					if(indices != null && indices.length > 0)
+						prop.animation.addByIndices(anim.name, anim.prefix, indices, '', fps, loop);
+					else
+						prop.animation.addByPrefix(anim.name, anim.prefix, fps, loop);
+				}
+				var first:String = anims[0].name;
+				for (anim in anims)
+					if(anim.name == 'idle' || anim.name == 'danceLeft') first = anim.name;
+				prop.animation.play(first);
+			}
+			else prop.loadGraphic(Paths.image(path));
+
+			var scale:Float = data.scale == null ? 1 : data.scale;
+			if(data.isPixel == true) scale *= 6;
+			prop.scale.set(scale, scale);
+			prop.updateHitbox();
+			prop.antialiasing = data.isPixel != true && ClientPrefs.data.antialiasing;
+			prop.alpha = 0;
+			grpProps.add(prop);
+			FlxTween.tween(prop, {x: x, alpha: data.alpha == null ? 1.0 : data.alpha}, 0.25);
+		}
 	}
 
 	function weekIsLocked(name:String):Bool {
@@ -697,7 +706,8 @@ class StoryMenuState extends MusicBeatState
 			txtTracklist.text += stringThing[i] + '\n';
 		}
 
-		txtTracklist.text = txtTracklist.text.toUpperCase();
+		txtTracklist.text = StringTools.replace(txtTracklist.text.toUpperCase(), '-', ' ');
+		txtTracklist.size = stringThing.length > 4 ? 22 : 30;
 
 		txtTracklist.screenCenter(X);
 		txtTracklist.x -= FlxG.width * 0.35;
@@ -706,13 +716,4 @@ class StoryMenuState extends MusicBeatState
 		intendedScore = Highscore.getWeekScore(loadedWeeks[curWeek].fileName, curDifficulty);
 		#end
 	}
-}
-
-private enum MenuPhase
-{
-	INTRO;
-	IDLE;
-	EXITING;
-	CONFIRMING;
-	DONE;
 }

@@ -7,7 +7,6 @@ import objects.Note;
 
 typedef SwagSong =
 {
-	@:optional var keys:Null<Int>; // teclas próprias do chart
 	var song:String;
 	var notes:Array<SwagSection>;
 	var events:Array<Dynamic>;
@@ -21,6 +20,7 @@ typedef SwagSong =
 	var gfVersion:String;
 	var stage:String;
 	var format:String;
+	@:optional var mania:Int; // teclas do chart (1-9), sem o campo = 4
 
 	@:optional var gameOverChar:String;
 	@:optional var gameOverSound:String;

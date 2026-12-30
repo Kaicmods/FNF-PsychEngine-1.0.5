@@ -24,6 +24,8 @@ typedef StageFile = {
 	@:optional var preload:Dynamic;
 	@:optional var objects:Array<Dynamic>;
 	@:optional var _editorMeta:Dynamic;
+	@:optional var extras:Array<Dynamic>; // personagens extras (Stage Editor)
+	@:optional var changes:Array<Dynamic>; // mudanças por tempo (Stage Editor)
 }
 
 enum abstract LoadFilters(Int) from Int from UInt to Int to UInt
@@ -150,7 +152,7 @@ class StageData {
 					if(!ignoreFilters && !validateVisibility(data.filters)) continue;
 
 					#if flxanimate
-					if(!ignoreFilters && data.type == 'animatedSprite' && isAtlas(data.image))
+					if(data.type == 'animatedSprite' && isAtlas(data.image))
 					{
 						var atlas:FlxAnimate = atlasSprite(data);
 						atlas.ID = num;
@@ -226,13 +228,13 @@ class StageData {
 	}
 
 	#if flxanimate
-	static function isAtlas(image:String):Bool
+	public static function isAtlas(image:String):Bool
 	{
 		var path:String = Paths.getPath('images/$image/Animation.json', TEXT);
 		return #if MODS_ALLOWED sys.FileSystem.exists(path) || #end openfl.utils.Assets.exists(path);
 	}
 
-	static function atlasSprite(data:Dynamic):FlxAnimate
+	public static function atlasSprite(data:Dynamic):FlxAnimate
 	{
 		var spr:FlxAnimate = new FlxAnimate(data.x, data.y);
 		spr.showPivot = false;

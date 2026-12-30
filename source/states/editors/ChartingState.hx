@@ -20,10 +20,12 @@ import haxe.io.Bytes;
 
 import states.editors.content.MetaNote;
 import states.editors.content.VSlice;
+import states.editors.content.ChartExport;
 import states.editors.content.Prompt;
 import states.editors.content.*;
 
 import backend.Song;
+import backend.Mania;
 import backend.StageData;
 import backend.Highscore;
 import backend.Difficulty;
@@ -219,6 +221,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	override function create()
 	{
 		if(Difficulty.list.length < 1) Difficulty.resetList();
+		GRID_COLUMNS_PER_PLAYER = chartKeys(PlayState.SONG);
 		_keysPressedBuffer.resize(keysArray.length);
 
 		if(_shouldReset) Conductor.songPosition = 0;
@@ -305,7 +308,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		for (i in 0...Std.int(GRID_PLAYERS * GRID_COLUMNS_PER_PLAYER))
 		{
-			var note:StrumNote = new StrumNote(startX + (GRID_SIZE * i), startY, i % GRID_COLUMNS_PER_PLAYER, 0);
+			var note:StrumNote = new StrumNote(startX + (GRID_SIZE * i), startY, Mania.dirFor(GRID_COLUMNS_PER_PLAYER, i % GRID_COLUMNS_PER_PLAYER), 0);
 			note.scrollFactor.set();
 			note.playAnim('static');
 			note.alpha = 0.4;
@@ -818,7 +821,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					var addedNotes:Array<MetaNote> = [];
 					for (num => press in _keysPressedBuffer)
 					{
-						if(!press) continue;
+						if(!press || num >= GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS) continue;
 
 						// Try to find a note to delete first
 						var didDelete:Bool = false;
@@ -1787,6 +1790,54 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		PlayState.SONG = song;
 		StageData.loadDirectory(PlayState.SONG);
 		Conductor.bpm = PlayState.SONG.bpm;
+		// outro número de teclas: recria o editor com a grade certa
+		if(gridBg != null && chartKeys(song) != GRID_COLUMNS_PER_PLAYER)
+			MusicBeatState.switchState(new ChartingState());
+	}
+
+	static function chartKeys(song:SwagSong):Int
+		return (song == null || song.mania == null) ? 4 : Std.int(Math.max(1, Math.min(9, song.mania)));
+
+	// muda o número de teclas do chart aberto
+	function changeKeys(count:Int)
+	{
+		var old:Int = GRID_COLUMNS_PER_PLAYER;
+		if(count == old) return;
+		updateChartData();
+
+		var oldMania:Int = Mania.keys;
+		Mania.setKeys(count);
+		Mania.resetChart();
+		for (section in PlayState.SONG.notes)
+		{
+			var sorted:Array<Dynamic> = section.sectionNotes.copy();
+			sorted.sort((a, b) -> a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0));
+
+			var result:Array<Dynamic> = [];
+			var used:Map<String, Bool> = [];
+			for (note in sorted)
+			{
+				var data:Int = Std.int(note[1]);
+				var player:Bool = data < old;
+				var lane:Int = data % old;
+				if(old == 4 && count != 4) lane = Mania.rechart(lane, player, note[0], note[2]); // igual ao Mania do jogo
+				else if(count < old) lane = Std.int(lane * count / old);
+				if(lane < 0) continue;
+
+				var id:String = '${note[0]}_${player}_$lane';
+				if(used.exists(id)) continue; // duas notas no mesmo lugar
+				used.set(id, true);
+
+				note[1] = lane + (player ? 0 : count);
+				result.push(note);
+			}
+			section.sectionNotes = result;
+		}
+		Mania.keys = oldMania;
+
+		if(count == 4) Reflect.deleteField(PlayState.SONG, 'mania');
+		else PlayState.SONG.mania = count;
+		MusicBeatState.switchState(new ChartingState());
 	}
 
 	function loadMusic(?killAudio:Bool = false)
@@ -1960,7 +2011,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		var daNoteData:Int = Std.int(note[1] % GRID_COLUMNS_PER_PLAYER);
 		var gottaHitNote:Bool = (note[1] < GRID_COLUMNS_PER_PLAYER);
 
-		var swagNote:MetaNote = new MetaNote(daStrumTime, daNoteData, note);
+		var swagNote:MetaNote = new MetaNote(daStrumTime, Mania.dirFor(GRID_COLUMNS_PER_PLAYER, daNoteData), note);
+		swagNote.chartNoteData = daNoteData;
 		swagNote.mustPress = gottaHitNote;
 		swagNote.setSustainLength(note[2], cachedSectionCrochets[secNum] / 4, curZoom);
 		swagNote.gfNote = (section.gfSection && gottaHitNote == section.mustHitSection);
@@ -2981,7 +3033,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					if(i == side) continue;
 
 					var songDataCopy:Array<Dynamic> = note.songData.copy();
-					songDataCopy[1] = note.noteData + i * GRID_COLUMNS_PER_PLAYER;
+					songDataCopy[1] = Std.int(note.songData[1]) % GRID_COLUMNS_PER_PLAYER + i * GRID_COLUMNS_PER_PLAYER;
 					var newNote = createNote(songDataCopy);
 					notes.push(newNote);
 					pushedNotes.push(newNote);
@@ -3000,7 +3052,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				if(note == null || note.isEvent) continue;
 
 				var data:Int = Std.int(note.songData[1]);
-				note.changeNoteData((Math.floor(data / GRID_COLUMNS_PER_PLAYER) * GRID_COLUMNS_PER_PLAYER) + GRID_COLUMNS_PER_PLAYER - note.noteData - 1);
+				note.changeNoteData((Math.floor(data / GRID_COLUMNS_PER_PLAYER) * GRID_COLUMNS_PER_PLAYER) + GRID_COLUMNS_PER_PLAYER - (data % GRID_COLUMNS_PER_PLAYER) - 1);
 				positionNoteXByData(note);
 			}
 			softReloadNotes(true);
@@ -3304,6 +3356,16 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(new FlxText(playerDropDown.x, playerDropDown.y - 15, 80, 'Player:'));
 		tab_group.add(new FlxText(opponentDropDown.x, opponentDropDown.y - 15, 80, 'Opponent:'));
 		tab_group.add(new FlxText(girlfriendDropDown.x, girlfriendDropDown.y - 15, 80, 'Girlfriend:'));
+		var keysStepper:PsychUINumericStepper = new PsychUINumericStepper(objX + 140, stageDropDown.y + 45, 1, GRID_COLUMNS_PER_PLAYER, 1, 9, 0);
+		var keysButton:PsychUIButton = new PsychUIButton(objX + 210, keysStepper.y - 3, 'Apply Keys', function()
+		{
+			var count:Int = Std.int(keysStepper.value);
+			if(count == GRID_COLUMNS_PER_PLAYER) return;
+			openSubState(new Prompt('Mudar para ${count}K? Algumas notas podem sumir.', function() changeKeys(count)));
+		}, 75);
+		tab_group.add(new FlxText(keysStepper.x, keysStepper.y - 13, 80, 'Keys:'));
+		tab_group.add(keysStepper);
+		tab_group.add(keysButton);
 		tab_group.add(stageDropDown);
 		tab_group.add(girlfriendDropDown);
 		tab_group.add(opponentDropDown);
@@ -3637,9 +3699,73 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		
 		btnY++;
 		btnY += 20;
+		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Save (Psych 0.7.3)...', function()
+		{
+			if(!fileDialog.completed) return;
+			upperBox.isMinimized = true;
+			upperBox.bg.visible = false;
+
+			updateChartData();
+			var name:String = Paths.formatToSongPath(PlayState.SONG.song) + '.json';
+			if(Song.chartPath != null) name = Song.chartPath.substr(Song.chartPath.lastIndexOf('/') + 1);
+			fileDialog.save(name, ChartExport.psych073(PlayState.SONG, GRID_COLUMNS_PER_PLAYER),
+				function() showOutput(GRID_COLUMNS_PER_PLAYER == 4
+					? 'Psych 0.7.3 chart saved to: ${fileDialog.path}'
+					: 'Aviso: a Psych 0.7.3 nao aceita outra quantidade de notas. Chart salvo em 4K.'), null,
+				function() showOutput('Error on saving chart!', true));
+		}, btnWid);
+		btn.text.alignment = LEFT;
+		tab_group.add(btn);
+
+		btnY += 20;
+		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Save (Codename)...', function()
+		{
+			if(!fileDialog.completed) return;
+			upperBox.isMinimized = true;
+			upperBox.bg.visible = false;
+
+			updateChartData();
+			fileDialog.openDirectory('Save Codename chart (pasta da musica)', function()
+			{
+				try
+				{
+					var path:String = fileDialog.path.replace('\\', '/');
+					var song:String = Paths.formatToSongPath(PlayState.SONG.song);
+
+					// dificuldade tirada do nome do arquivo aberto: musica-hard.json -> hard
+					var difficulty:String = 'normal';
+					if(Song.chartPath != null)
+					{
+						var file:String = Song.chartPath.substr(Song.chartPath.lastIndexOf('/') + 1).toLowerCase();
+						file = file.substr(0, file.lastIndexOf('.'));
+						if(file.startsWith('$song-')) difficulty = file.substr(song.length + 1);
+					}
+
+					if(!FileSystem.exists('$path/charts')) FileSystem.createDirectory('$path/charts');
+					File.saveContent('$path/charts/$difficulty.json', ChartExport.codename(PlayState.SONG, GRID_COLUMNS_PER_PLAYER));
+					if(!FileSystem.exists('$path/meta.json')) // não apaga um meta já editado
+						File.saveContent('$path/meta.json', ChartExport.codenameMeta(PlayState.SONG, difficulty));
+					showOutput('Codename chart saved to: $path/charts/$difficulty.json');
+				}
+				catch(e:Exception)
+				{
+					showOutput('Error: ${e.message}', true);
+					trace(e.stack);
+				}
+			});
+		}, btnWid);
+		btn.text.alignment = LEFT;
+		tab_group.add(btn);
+
+		btnY += 20;
 		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Save (V-Slice)...', function()
 		{
 			if(!fileDialog.completed) return;
+			if(GRID_COLUMNS_PER_PLAYER != 4)
+			{
+				showOutput('V-Slice so aceita 4K.', true);
+				return;
+			}
 			upperBox.isMinimized = true;
 			upperBox.bg.visible = false;
 
@@ -4789,6 +4915,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 	function openEditorPlayState()
 	{
+		if(GRID_COLUMNS_PER_PLAYER != 4)
+		{
+			showOutput('O Preview so faz 4K. Use o Playtest (Enter).', true);
+			return;
+		}
 		if(FlxG.sound.music == null)
 		{
 			showOutput('Load a valid song to preview!', true);

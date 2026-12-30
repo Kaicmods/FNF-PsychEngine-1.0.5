@@ -25,6 +25,8 @@ import flash.net.FileFilter;
 
 import states.editors.content.Prompt;
 import states.editors.content.PreloadListSubState;
+import states.editors.content.StageScript;
+import states.editors.content.StageAssetBrowser;
 
 class StageEditorState extends MusicBeatState implements PsychUIEventHandler.PsychUIEvent
 {
@@ -235,7 +237,17 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			var spr:FlxSprite = meta.sprite;
 			var x:Float = spr.x - spr.offset.x - camGame.scroll.x * spr.scrollFactor.x;
 			var y:Float = spr.y - spr.offset.y - camGame.scroll.y * spr.scrollFactor.y;
-			if(mouseX >= x && mouseX <= x + spr.width && mouseY >= y && mouseY <= y + spr.height)
+			var width:Float = spr.width;
+			var height:Float = spr.height;
+			var box = meta.atlasRect();
+			if(box != null)
+			{
+				x += box[0];
+				y += box[1];
+				width = box[2];
+				height = box[3];
+			}
+			if(mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height)
 				return meta;
 		}
 		return null;
@@ -439,7 +451,8 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 				}
 			}
 
-			if(copiedMeta.animations != null)
+			if(copiedMeta.isAtlas) copiedMeta.refreshAtlas();
+			else if(copiedMeta.animations != null)
 			{
 				for (num => anim in copiedMeta.animations)
 				{
@@ -617,7 +630,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 	function editorUI()
 	{
-		UI_box = new PsychUIBox(FlxG.width - 225, 10, 200, 400, ['Meta', 'Data', 'Object']);
+		UI_box = new PsychUIBox(FlxG.width - 225, 10, 200, 400, ['Meta', 'Data', 'Object', 'Extra']);
 		UI_box.cameras = [camHUD];
 		UI_box.scrollFactor.set();
 		add(UI_box);
@@ -633,6 +646,179 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		addObjectTab();
 		addMetaTab();
 		addStageTab();
+		addExtraTab();
+	}
+
+	var extraInfo:FlxText;
+	function addExtraTab()
+	{
+		var tab_group = UI_box.getTab('Extra').menu;
+
+		tab_group.add(new PsychUIButton(10, 8, 'Imagens...', function()
+		{
+			openSubState(new StageAssetBrowser(camHUD, stageJson.directory, addAsset));
+		}, 180));
+
+		tab_group.add(new FlxText(10, 36, 180, 'Personagem extra / tag:'));
+		var charInput = new PsychUIInputText(10, 52, 85, 'bf', 8);
+		var tagInput = new PsychUIInputText(105, 52, 85, 'extra1', 8);
+		var playerCheck = new PsychUICheckBox(10, 74, 'Lado player', 60);
+		var singCheck = new PsychUICheckBox(105, 74, 'Canta c/ BF', 60);
+		var frontCheck = new PsychUICheckBox(10, 96, 'Na frente', 60);
+		tab_group.add(charInput);
+		tab_group.add(tagInput);
+		tab_group.add(playerCheck);
+		tab_group.add(singCheck);
+		tab_group.add(frontCheck);
+
+		tab_group.add(new PsychUIButton(10, 122, 'Add extra', function()
+		{
+			var tag:String = tagInput.text.trim();
+			if(!~/^[A-Za-z_][A-Za-z0-9_]*$/.match(tag) || StageData.reservedNames.contains(tag))
+			{
+				showOutput('Tag invalida!', true);
+				return;
+			}
+			if(stageJson.extras == null) stageJson.extras = [];
+			for (extra in stageJson.extras)
+				if(extra.tag == tag)
+				{
+					showOutput('Essa tag ja existe!', true);
+					return;
+				}
+			// nasce no meio da camera
+			stageJson.extras.push({tag: tag, character: charInput.text.trim(),
+				x: Math.round(FlxG.camera.scroll.x + FlxG.width / 2), y: Math.round(FlxG.camera.scroll.y + FlxG.height / 2),
+				isPlayer: playerCheck.checked, sing: singCheck.checked ? 'player' : 'opponent', front: frontCheck.checked});
+			unsavedProgress = true;
+			updateExtraInfo();
+		}, 85));
+		tab_group.add(new PsychUIButton(105, 122, 'Tirar ultimo', function()
+		{
+			if(stageJson.extras != null) stageJson.extras.pop();
+			unsavedProgress = true;
+			updateExtraInfo();
+		}, 85));
+
+		tab_group.add(new FlxText(10, 150, 180, 'Mudanca: tempo (s) / duracao:'));
+		var timeStepper = new PsychUINumericStepper(10, 166, 1, 0, 0, 3600, 2);
+		var durationStepper = new PsychUINumericStepper(105, 166, 0.25, 0, 0, 60, 2);
+		tab_group.add(timeStepper);
+		tab_group.add(durationStepper);
+		tab_group.add(new FlxText(10, 186, 180, 'Trocar imagem (opcional):'));
+		var imageInput = new PsychUIInputText(10, 202, 180, '', 8);
+		tab_group.add(imageInput);
+
+		tab_group.add(new PsychUIButton(10, 224, 'Add mudanca', function()
+		{
+			var selected = getSelected(false);
+			if(selected == null)
+			{
+				showOutput('Selecione um objeto na lista!', true);
+				return;
+			}
+			var reserved:Bool = StageData.reservedNames.contains(selected.type);
+			var x:Float = selected.x;
+			var y:Float = selected.y;
+			var char:Character = switch(selected.type)
+			{
+				case 'gf': gf;
+				case 'dad': dad;
+				case 'boyfriend': boyfriend;
+				default: null;
+			}
+			if(char != null) // o grupo do jogo nao inclui o offset do personagem
+			{
+				x -= char.positionArray[0];
+				y -= char.positionArray[1];
+			}
+			var image:String = imageInput.text.trim();
+			if(stageJson.changes == null) stageJson.changes = [];
+			stageJson.changes.push({time: timeStepper.value, target: reserved ? selected.type : selected.name,
+				x: x, y: y, alpha: selected.alpha, duration: durationStepper.value,
+				image: (reserved || image.length < 1) ? null : image});
+			unsavedProgress = true;
+			updateExtraInfo();
+		}, 85));
+		tab_group.add(new PsychUIButton(105, 224, 'Tirar ultima', function()
+		{
+			if(stageJson.changes != null) stageJson.changes.pop();
+			unsavedProgress = true;
+			updateExtraInfo();
+		}, 85));
+
+		tab_group.add(new PsychUIButton(10, 252, 'Gerar Lua', saveScript, 180));
+		var animInput = new PsychUIInputText(10, 318, 100, '', 8);
+		tab_group.add(new FlxText(10, 304, 180, 'Anim do Atlas (label/simbolo):'));
+		tab_group.add(animInput);
+		tab_group.add(new PsychUIButton(118, 315, 'Tocar', function()
+		{
+			var selected = getSelected();
+			var name:String = animInput.text.trim();
+			if(selected == null || !selected.isAtlas || name.length < 1)
+			{
+				showOutput('Selecione um Atlas e digite a animacao.', true);
+				return;
+			}
+			#if flxanimate
+			if(!backend.AtlasTools.has(cast selected.sprite, name))
+			{
+				showOutput('O Atlas nao tem "$name".', true);
+				return;
+			}
+			#end
+			if(selected.animations == null) selected.animations = [];
+			var found:Bool = false;
+			for (anim in selected.animations)
+				if(anim.anim == name) found = true;
+			if(!found) selected.animations.push({anim: name, name: name, fps: 24, loop: true, indices: [], offsets: [0, 0]});
+			selected.firstAnimation = name;
+			selected.refreshAtlas();
+			unsavedProgress = true;
+		}, 70));
+		extraInfo = new FlxText(10, 278, 180, '');
+		tab_group.add(extraInfo);
+		updateExtraInfo();
+	}
+
+	function updateExtraInfo()
+	{
+		if(extraInfo == null) return;
+		var extras:Int = stageJson.extras == null ? 0 : stageJson.extras.length;
+		var changes:Int = stageJson.changes == null ? 0 : stageJson.changes.length;
+		extraInfo.text = 'Extras: $extras | Mudancas: $changes\nSalve tambem o JSON (aba Data).';
+	}
+
+	function addAsset(asset:StageAsset)
+	{
+		var type:String = asset.kind == 'PNG' ? 'sprite' : 'animatedSprite';
+		insertMeta(new StageEditorMetaSprite({type: type, name: findUnoccupiedName()}, new ModchartSprite()));
+		var selected = getSelected();
+		if(selected == null) return;
+		tryLoadImage(selected, asset.key);
+		selected.sprite.x = Math.round(FlxG.camera.scroll.x + FlxG.width / 2 - selected.sprite.width / 2);
+		selected.sprite.y = Math.round(FlxG.camera.scroll.y + FlxG.height / 2 - selected.sprite.height / 2);
+		unsavedProgress = true;
+	}
+
+	function saveScript()
+	{
+		#if MODS_ALLOWED
+		var folder:String = (Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
+			? Paths.mods('${Mods.currentModDirectory}/stages') : Paths.mods('stages');
+		var path:String = '$folder/$lastLoadedStage.lua';
+		if(FileSystem.exists(path) && !StringTools.startsWith(File.getContent(path), StageScript.MARK))
+		{
+			showOutput('Ja existe um Lua feito a mao, nao vou apagar.', true);
+			return;
+		}
+		if(!FileSystem.exists(folder)) FileSystem.createDirectory(folder);
+		File.saveContent(path, StageScript.build(stageJson.extras == null ? [] : stageJson.extras,
+			stageJson.changes == null ? [] : stageJson.changes));
+		showOutput('Salvo em $path');
+		#else
+		showOutput('Precisa de MODS_ALLOWED.', true);
+		#end
 	}
 
 	var directoryDropDown:PsychUIDropDownMenu;
@@ -883,6 +1069,12 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			if(selected.type != 'animatedSprite')
 			{
 				showOutput('Only Animated Sprites can hold Animation data.', true);
+				return;
+			}
+
+			if(selected.isAtlas)
+			{
+				showOutput('Atlas: use "Anim do Atlas" na aba Extra.', true);
 				return;
 			}
 
@@ -1203,6 +1395,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	
 	function updateStageDataUI()
 	{
+		updateExtraInfo();
 		//input texts
 		uiInputText.text = (stageJson.stageUI != null ? stageJson.stageUI : '');
 		//checkboxes
@@ -1594,7 +1787,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			if(showSelectionQuad && spriteListRadioGroup.checkedRadio != null)
 			{
 				var spr = stageSprites[spriteListRadioGroup.labels.length - spriteListRadioGroup.checked - 1];
-				if(spr != null) drawDebugOnCamera(spr.sprite);
+				if(spr != null) drawDebugOnCamera(spr.sprite, spr.atlasRect());
 			}
 		}
 
@@ -1657,9 +1850,9 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		boyfriend.y += boyfriend.positionArray[1];
 	}
 	
-	public function drawDebugOnCamera(spr:FlxSprite):Void
+	public function drawDebugOnCamera(spr:FlxSprite, ?box:Array<Float>):Void
 	{
-		if (spr == null || !spr.isOnScreen(FlxG.camera))
+		if (spr == null || (box == null && !spr.isOnScreen(FlxG.camera)))
 			return;
 
 		@:privateAccess
@@ -1669,6 +1862,13 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		var sprY:Float = spr.y - spr.offset.y;
 		var sprWidth:Int = Std.int(spr.frameWidth * spr.scale.x);
 		var sprHeight:Int = Std.int(spr.frameHeight * spr.scale.y);
+		if(box != null)
+		{
+			sprX += box[0];
+			sprY += box[1];
+			sprWidth = Std.int(box[2]);
+			sprHeight = Std.int(box[3]);
+		}
 		for (num => sel in selectionSprites.members)
 		{
 			sel.x = sprX;
@@ -1968,8 +2168,74 @@ class StageEditorMetaSprite
 		return (color = v);
 	}
 	public var image(default, set):String = 'unknown';
+	public var isAtlas(get, never):Bool;
+	function get_isAtlas():Bool
+	{
+		#if flxanimate
+		return Std.isOfType(sprite, FlxAnimate);
+		#else
+		return false;
+		#end
+	}
+
+	// recria o sprite como Atlas mantendo posicao e ajustes
+	public function refreshAtlas(?path:String)
+	{
+		#if flxanimate
+		if(path == null) path = image;
+		var old:FlxSprite = sprite;
+		var spr:FlxAnimate = StageData.atlasSprite({x: old.x, y: old.y, image: path,
+			animations: animations, firstAnimation: firstAnimation,
+			scale: [scale[0], scale[1]], scroll: scroll, alpha: old.alpha, angle: old.angle,
+			flipX: old.flipX, flipY: old.flipY, antialiasing: antialiasing});
+		spr.color = old.color;
+		sprite = spr;
+		boxKey = null;
+		old.destroy();
+		#end
+	}
+
+	var boxKey:String;
+	var box:Array<Float>;
+	// area do Atlas em relacao a posicao (ele nao tem frameWidth como o PNG)
+	public function atlasRect():Array<Float>
+	{
+		if(!isAtlas) return null;
+		var key:String = '$image|$firstAnimation';
+		if(boxKey != key)
+		{
+			boxKey = key;
+			box = null;
+			#if sys
+			var file:String = Paths.getPath('images/$image/Animation.json', TEXT);
+			try box = backend.AtlasTools.bounds(file.substr(0, file.lastIndexOf('/')), firstAnimation)
+			catch(e:Dynamic) trace('ERROR! tamanho do atlas $image: $e');
+			#end
+			if(box == null) box = [0, 0, 100, 100];
+		}
+		return [box[0] * sprite.scale.x, box[1] * sprite.scale.y, box[2] * sprite.scale.x, box[3] * sprite.scale.y];
+	}
+
 	function set_image(v:String)
 	{
+		#if flxanimate
+		if(type == 'animatedSprite' && StageData.isAtlas(v))
+		{
+			refreshAtlas(v);
+			return (image = v);
+		}
+		if(isAtlas) // voltou para PNG/XML
+		{
+			var old:FlxSprite = sprite;
+			sprite = new ModchartSprite(old.x, old.y);
+			sprite.scale.set(scale[0], scale[1]);
+			sprite.scrollFactor.set(scroll[0], scroll[1]);
+			sprite.alpha = old.alpha;
+			sprite.angle = old.angle;
+			sprite.color = old.color;
+			old.destroy();
+		}
+		#end
 		try
 		{
 			switch(type)
@@ -2006,7 +2272,7 @@ class StageEditorMetaSprite
 		scale[0] = (wid != null ? wid : scale[0]);
 		scale[1] = (hei != null ? hei : scale[1]);
 		sprite.scale.set(scale[0], scale[1]);
-		sprite.updateHitbox();
+		if(!isAtlas) sprite.updateHitbox();
 	}
 	
 	public var flipX(get, set):Bool;
