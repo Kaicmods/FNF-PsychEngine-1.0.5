@@ -75,7 +75,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		FlxG.cameras.add(camHUD, false);
 
 		#if DISCORD_ALLOWED
-		DiscordClient.changePresence('Stage Editor', 'Stage: ' + lastLoadedStage);
+		DiscordClient.changePresence('Editando um cenário', 'Stage: ' + lastLoadedStage);
 		#end
 
 		if(stageJson == null) stageJson = StageData.getStageFile(lastLoadedStage);
@@ -1335,7 +1335,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		var reloadStage:PsychUIButton = new PsychUIButton(140, 10, 'Reload', function()
 		{
 			#if DISCORD_ALLOWED
-			DiscordClient.changePresence('Stage Editor', 'Stage: ' + lastLoadedStage);
+			DiscordClient.changePresence('Editando um cenário', 'Stage: ' + lastLoadedStage);
 			#end
 
 			stageJson = StageData.getStageFile(lastLoadedStage);
@@ -1348,7 +1348,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		var dummyStage:PsychUIButton = new PsychUIButton(140, 40, 'Load Template', function()
 		{
 			#if DISCORD_ALLOWED
-			DiscordClient.changePresence('Stage Editor', 'New Stage');
+			DiscordClient.changePresence('Editando um cenário', 'New Stage');
 			#end
 
 			stageJson = StageData.dummy();
@@ -1372,7 +1372,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 				stageJson = StageData.getStageFile(selected);
 				lastLoadedStage = selected;
 				#if DISCORD_ALLOWED
-				DiscordClient.changePresence('Stage Editor', 'Stage: ' + lastLoadedStage);
+				DiscordClient.changePresence('Editando um cenário', 'Stage: ' + lastLoadedStage);
 				#end
 				updateSpriteList();
 				updateStageDataUI();

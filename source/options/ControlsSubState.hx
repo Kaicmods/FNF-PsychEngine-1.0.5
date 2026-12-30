@@ -91,7 +91,7 @@ class ControlsSubState extends MusicBeatSubstate
 		super();
 
 		#if DISCORD_ALLOWED
-		DiscordClient.changePresence("Controls Menu", null);
+		DiscordClient.changePresence("Mudando os controles", null);
 		#end
 
 		options.push([true]);

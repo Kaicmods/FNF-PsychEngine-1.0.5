@@ -74,7 +74,7 @@ class NotesColorSubState extends MusicBeatSubstate
 		super();
 		
 		#if DISCORD_ALLOWED
-		DiscordClient.changePresence("Note Colors Menu", null);
+		DiscordClient.changePresence("Mudando as cores das notas", null);
 		#end
 		
 		onPixel = PlayState.isPixelStage;

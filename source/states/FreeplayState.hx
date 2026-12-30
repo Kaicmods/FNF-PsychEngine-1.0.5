@@ -124,7 +124,7 @@ class FreeplayState extends MusicBeatState
 
 		#if DISCORD_ALLOWED
 		// Updating Discord Rich Presence
-		DiscordClient.changePresence("In the Menus", null);
+		DiscordClient.changePresence("No Freeplay", null);
 		#end
 
 		if(WeekData.weeksList.length < 1)
@@ -857,6 +857,10 @@ class FreeplayState extends MusicBeatState
 
 		changeDiff();
 		_updateSongLastDifficulty();
+
+		#if DISCORD_ALLOWED
+		DiscordClient.changePresence('No Freeplay', 'Olhando: ' + songs[curSelected].songName, songs[curSelected].songCharacter);
+		#end
 	}
 
 	inline private function _updateSongLastDifficulty()

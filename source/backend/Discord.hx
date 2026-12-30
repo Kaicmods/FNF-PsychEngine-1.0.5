@@ -19,6 +19,26 @@ class DiscordClient
 	// hides this field from scripts and reflection in general
 	@:unreflective private static var __thread:Thread;
 
+	// relógio dos menus e da pausa: tempo desde que o jogo abriu (evita o 00:00)
+	static var sessionStart:Int = Std.int(Date.now().getTime() / 1000);
+
+	// ícone de mod: o Discord só mostra imagem da internet, listada em data/discordIcons.json
+	public static function iconKey(name:String):String
+	{
+		if(name == null) return null;
+		try
+		{
+			var text:String = Paths.getTextFromFile('data/discordIcons.json');
+			if(text != null)
+			{
+				var url:String = Reflect.field(haxe.Json.parse(text), name);
+				if(url != null) return url;
+			}
+		}
+		catch(e:Dynamic) trace('discordIcons.json: $e');
+		return name;
+	}
+
 	public static function check()
 	{
 		if(ClientPrefs.data.discordRPC) initialize();
@@ -98,7 +118,7 @@ class DiscordClient
 		isInitialized = true;
 	}
 
-	public static function changePresence(details:String = 'In the Menus', ?state:String, ?smallImageKey:String, ?hasStartTimestamp:Bool, ?endTimestamp:Float, largeImageKey:String = 'icon')
+	public static function changePresence(details:String = 'Nos menus', ?state:String, ?smallImageKey:String, ?hasStartTimestamp:Bool, ?endTimestamp:Float, largeImageKey:String = 'icon')
 	{
 		var startTimestamp:Float = 0;
 		if (hasStartTimestamp) startTimestamp = Date.now().getTime();
@@ -106,11 +126,11 @@ class DiscordClient
 
 		presence.state = state;
 		presence.details = details;
-		presence.smallImageKey = smallImageKey;
+		presence.smallImageKey = iconKey(smallImageKey);
 		presence.largeImageKey = largeImageKey;
 		presence.largeImageText = "Engine Version: " + states.MainMenuState.psychEngineVersion;
 		// Obtained times are in milliseconds so they are divided so Discord can use it
-		presence.startTimestamp = Std.int(startTimestamp / 1000);
+		presence.startTimestamp = startTimestamp > 0 ? Std.int(startTimestamp / 1000) : sessionStart;
 		presence.endTimestamp = Std.int(endTimestamp / 1000);
 		updatePresence();
 
@@ -125,8 +145,8 @@ class DiscordClient
 		presence.state = cut(state);
 		presence.largeImageText = cut(hover);
 		presence.largeImageKey = 'icon';
-		presence.smallImageKey = icon;
-		presence.startTimestamp = remaining > 0 ? Std.int((now - elapsed) / 1000) : 0;
+		presence.smallImageKey = iconKey(icon);
+		presence.startTimestamp = remaining > 0 ? Std.int((now - elapsed) / 1000) : sessionStart;
 		presence.endTimestamp = remaining > 0 ? Std.int((now + remaining) / 1000) : 0;
 		updatePresence();
 	}

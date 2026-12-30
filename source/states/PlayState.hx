@@ -1923,7 +1923,7 @@ class PlayState extends MusicBeatState
 
 	function songRPC(status:String = 'playing')
 	{
-		var song:String = SONG.song + ' [' + storyDifficultyText + ']';
+		var song:String = SONG.song + ' [' + storyDifficultyText + '] • ' + Mania.keys + 'K';
 		var details:String = switch(status)
 		{
 			case 'paused': '⏸ ' + song;
@@ -1938,6 +1938,9 @@ class PlayState extends MusicBeatState
 
 		var hover:String = detailsText + ' • Combo ' + combo + (practiceMode ? ' • Prática' : '');
 		var elapsed:Float = Math.max(0, Conductor.songPosition);
+		// na pausa o relógio do Discord não congela, então o tempo da música vai no texto
+		if(status == 'paused')
+			state = '⏱ ' + flixel.util.FlxStringUtil.formatTime(elapsed / 1000) + ' / ' + flixel.util.FlxStringUtil.formatTime(songLength / 1000) + '  ' + state;
 		var remaining:Float = status == 'playing' && startedCountdown && Conductor.songPosition >= 0 ? (songLength - elapsed) / playbackRate : 0;
 		DiscordClient.songPresence(details, state, hover, iconP2.getCharacter(), elapsed / playbackRate, remaining);
 	}
