@@ -1513,7 +1513,7 @@ class PlayState extends MusicBeatState
 
 		#if DISCORD_ALLOWED
 		// Updating Discord Rich Presence (with Time Left)
-		if(autoUpdateRPC) DiscordClient.changePresence(detailsText, SONG.song + " (" + storyDifficultyText + ")", iconP2.getCharacter(), true, songLength);
+		if(autoUpdateRPC) songRPC();
 		#end
 		setOnScripts('songLength', songLength);
 		callOnScripts('onSongStart');
@@ -1911,22 +1911,47 @@ class PlayState extends MusicBeatState
 		super.onFocusLost();
 		if (!paused && health > 0 && autoUpdateRPC)
 		{
-			DiscordClient.changePresence(detailsPausedText, SONG.song + " (" + storyDifficultyText + ")", iconP2.getCharacter());
+			songRPC('paused');
 		}
 	}
 	#end
 
 	// Updating Discord Rich Presence.
 	public var autoUpdateRPC:Bool = true; //performance setting for custom RPC things
+	#if DISCORD_ALLOWED
+	var rpcTimer:Float = 0;
+
+	function songRPC(status:String = 'playing')
+	{
+		var song:String = SONG.song + ' [' + storyDifficultyText + ']';
+		var details:String = switch(status)
+		{
+			case 'paused': '⏸ ' + song;
+			case 'dead': '💀 ' + song;
+			default: '🎵 ' + song;
+		}
+
+		var accuracy:String = totalPlayed > 0 ? CoolUtil.floorDecimal(ratingPercent * 100, 2) + '%' : '--%';
+		if(totalPlayed > 0 && ratingFC != null && ratingFC != '') accuracy += ' ' + ratingFC;
+		var score:String = StringTools.replace(flixel.util.FlxStringUtil.formatMoney(songScore, false), ',', '.');
+		var state:String = cpuControlled ? '🤖 Botplay' : '🏆 $score  ❌ $songMisses  🎯 $accuracy';
+
+		var hover:String = detailsText + ' • Combo ' + combo + (practiceMode ? ' • Prática' : '');
+		var elapsed:Float = Math.max(0, Conductor.songPosition);
+		var remaining:Float = status == 'playing' && startedCountdown && Conductor.songPosition >= 0 ? (songLength - elapsed) / playbackRate : 0;
+		DiscordClient.songPresence(details, state, hover, iconP2.getCharacter(), elapsed / playbackRate, remaining);
+	}
+	#end
+
 	function resetRPC(?showTime:Bool = false)
 	{
 		#if DISCORD_ALLOWED
 		if(!autoUpdateRPC) return;
 
 		if (showTime)
-			DiscordClient.changePresence(detailsText, SONG.song + " (" + storyDifficultyText + ")", iconP2.getCharacter(), true, songLength - Conductor.songPosition - ClientPrefs.data.noteOffset);
+			songRPC();
 		else
-			DiscordClient.changePresence(detailsText, SONG.song + " (" + storyDifficultyText + ")", iconP2.getCharacter());
+			songRPC();
 		#end
 	}
 
@@ -1962,6 +1987,16 @@ class PlayState extends MusicBeatState
 
 	override public function update(elapsed:Float)
 	{
+		#if DISCORD_ALLOWED
+		// atualiza o cartão a cada 5s (o Discord limita a frequência)
+		rpcTimer += elapsed;
+		if(rpcTimer >= 5 && autoUpdateRPC && !paused && !isDead && !endingSong && startedCountdown && Conductor.songPosition > 0)
+		{
+			rpcTimer = 0;
+			songRPC();
+		}
+		#end
+
 		if(!inCutscene && !paused && !freezeCamera) {
 			FlxG.camera.followLerp = 0.04 * cameraSpeed * playbackRate;
 			var idleAnim:Bool = (boyfriend.getAnimationName().startsWith('idle') || boyfriend.getAnimationName().startsWith('danceLeft') || boyfriend.getAnimationName().startsWith('danceRight'));
@@ -2227,7 +2262,7 @@ class PlayState extends MusicBeatState
 		openSubState(new PauseSubState());
 
 		#if DISCORD_ALLOWED
-		if(autoUpdateRPC) DiscordClient.changePresence(detailsPausedText, SONG.song + " (" + storyDifficultyText + ")", iconP2.getCharacter());
+		if(autoUpdateRPC) songRPC('paused');
 		#end
 	}
 
@@ -2325,7 +2360,7 @@ class PlayState extends MusicBeatState
 
 				#if DISCORD_ALLOWED
 				// Game Over doesn't get his its variable because it's only used here
-				if(autoUpdateRPC) DiscordClient.changePresence("Game Over - " + detailsText, SONG.song + " (" + storyDifficultyText + ")", iconP2.getCharacter());
+				if(autoUpdateRPC) songRPC('dead');
 				#end
 				isDead = true;
 				return true;

@@ -117,6 +117,24 @@ class DiscordClient
 		//trace('Discord RPC Updated. Arguments: $details, $state, $smallImageKey, $hasStartTimestamp, $endTimestamp, $largeImageKey');
 	}
 
+	// cartão da música: o horário de início e fim é calculado pela posição, então o relógio não reinicia
+	public static function songPresence(details:String, state:String, hover:String, icon:String, elapsed:Float, remaining:Float)
+	{
+		var now:Float = Date.now().getTime();
+		presence.details = cut(details);
+		presence.state = cut(state);
+		presence.largeImageText = cut(hover);
+		presence.largeImageKey = 'icon';
+		presence.smallImageKey = icon;
+		presence.startTimestamp = remaining > 0 ? Std.int((now - elapsed) / 1000) : 0;
+		presence.endTimestamp = remaining > 0 ? Std.int((now + remaining) / 1000) : 0;
+		updatePresence();
+	}
+
+	// o Discord aceita no máximo 127 caracteres por linha
+	static function cut(text:String):String
+		return text.length > 120 ? text.substr(0, 117) + '...' : text;
+
 	public static function updatePresence()
 	{
 		Discord.UpdatePresence(cpp.RawConstPointer.addressOf(presence.__presence));
