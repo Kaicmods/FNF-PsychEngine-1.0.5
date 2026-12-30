@@ -94,6 +94,7 @@ class ModsMenuState extends MusicBeatState
 				modItem.icon.color = 0xFFFF6666;
 				modItem.text.color = FlxColor.GRAY;
 			}
+			modItem.visible = modItem.active = false; // entra animando
 			modsGroup.add(modItem);
 		}
 
@@ -357,6 +358,7 @@ class ModsMenuState extends MusicBeatState
 	override function update(elapsed:Float)
 	{
 		frame++;
+		animateMenu(elapsed);
 		if(dropMessage != null)
 		{
 			showMessage(dropMessage);
@@ -737,13 +739,27 @@ class ModsMenuState extends MusicBeatState
 		FlxTween.cancelTweensOf(bg);
 		FlxTween.color(bg, 1, bg.color, curMod.bgColor);
 
-		if(Math.abs(centerMod - curSelectedMod) > 2)
+		// teclado, controle e rodinha: a lista sobe/desce a cada passo.
+		// Com o mouse segurado ela fica parada para não fugir do cursor.
+		if(!FlxG.mouse.pressed && !holdingMod)
+			centerMod = Std.int(Math.max(2, Math.min(curSelectedMod, modsList.all.length - 3)));
+		else if(Math.abs(centerMod - curSelectedMod) > 2)
 		{
 			if(centerMod < curSelectedMod)
 				centerMod = curSelectedMod - 2;
 			else centerMod = curSelectedMod + 2;
 		}
 		updateItemPositions();
+
+		var changed:Bool = shownMod != curMod;
+		if(changed)
+		{
+			detailFade = 0;
+			moveDir = curSelectedMod >= shownIndex ? 1 : -1;
+			curMod.x = curMod.targetX + 22; // "pulinho" do escolhido
+		}
+		shownMod = curMod;
+		shownIndex = curSelectedMod;
 
 		icon.loadGraphic(curMod.icon.graphic, true, 150, 150);
 		icon.antialiasing = curMod.icon.antialiasing;
@@ -768,6 +784,9 @@ class ModsMenuState extends MusicBeatState
 	}
 
 	var centerMod:Int = 2;
+	var shownMod:ModItem;
+	var shownIndex:Int = 0;
+	var moveDir:Int = 1;
 	function updateItemPositions()
 	{
 		var maxVisible = Math.max(4, centerMod + 2);
@@ -780,13 +799,62 @@ class ModsMenuState extends MusicBeatState
 				continue;
 			}
 
-			mod.visible = (i >= minVisible && i <= maxVisible);
-			mod.x = bgList.x + 5;
-			mod.y = bgList.y + (86 * (i - centerMod + 2)) + 5;
-			
-			mod.alpha = 0.6;
-			if(i == curSelectedMod) mod.alpha = 1;
+			var show:Bool = (i >= minVisible && i <= maxVisible);
+			var entering:Bool = show && !mod.visible;
+			mod.visible = mod.active = show; // fora da tela não atualiza nem desenha
+			if(!show) continue;
+
+			mod.targetY = bgList.y + (86 * (i - centerMod + 2)) + 5;
+			mod.targetX = bgList.x + (i == curSelectedMod ? 9 : 5);
+			mod.targetAlpha = (i == curSelectedMod) ? 1 : 0.6;
+			if(entering)
+			{
+				var row:Int = i - centerMod + 2;
+				mod.x = bgList.x - (opened ? 0 : 40 + row * 30);
+				mod.y = mod.targetY + (opened ? (i > centerMod ? 24 : -24) : 0);
+				mod.alpha = 0.05; // nunca 0: o grupo perderia o alpha dos filhos
+			}
 			mod.selectBg.visible = (i == curSelectedMod && hoveringOnMods);
+		}
+	}
+
+	var opened:Bool = false;
+	var detailFade:Float = 1;
+
+	// só os itens visíveis são animados, então a quantidade de mods não pesa
+	function animateMenu(elapsed:Float)
+	{
+		if(modsGroup == null || modsList.all.length < 1) return;
+		opened = true;
+
+		var ease:Float = 1 - Math.exp(-elapsed * 14);
+		var first:Int = Std.int(Math.max(0, centerMod - 2));
+		var last:Int = Std.int(Math.min(modsGroup.length - 1, Math.max(4, centerMod + 2)));
+		for (i in first...last + 1)
+		{
+			var mod:ModItem = modsGroup.members[i];
+			if(mod == null) continue;
+
+			if(!holdingMod || i != curSelectedMod) // o item arrastado segue o mouse
+			{
+				mod.x = FlxMath.lerp(mod.x, mod.targetX, ease);
+				mod.y = FlxMath.lerp(mod.y, mod.targetY, ease);
+			}
+			if(mod.alpha != mod.targetAlpha)
+				mod.alpha = Math.abs(mod.alpha - mod.targetAlpha) < 0.01 ? mod.targetAlpha : FlxMath.lerp(mod.alpha, mod.targetAlpha, ease);
+		}
+
+		// painel da direita aparece suavemente ao trocar de mod
+		if(detailFade < 1)
+		{
+			detailFade = Math.min(1, detailFade + elapsed * 5);
+			var shown:Float = 0.05 + 0.95 * FlxEase.quadOut(detailFade);
+			icon.alpha = modName.alpha = modDesc.alpha = shown;
+			// descendo, o texto sobe de baixo; subindo, desce de cima
+			var left:Float = 1 - FlxEase.quadOut(detailFade);
+			modDesc.offset.y = -28 * moveDir * left;
+			var size:Float = 1 + 0.12 * left;
+			icon.scale.set(size, size);
 		}
 	}
 
@@ -876,7 +944,24 @@ class ModItem extends FlxSpriteGroup
 	public var pack:Dynamic = null;
 	public var folder:String = 'unknownMod';
 	public var mustRestart:Bool = false;
-	public var settings:Array<Dynamic> = null;
+	public var settings(get, null):Array<Dynamic> = null;
+	var settingsLoaded:Bool = false;
+	public var targetX:Float = 0;
+	public var targetY:Float = 0;
+	public var targetAlpha:Float = 1;
+
+	function get_settings():Array<Dynamic>
+	{
+		if(!settingsLoaded)
+		{
+			settingsLoaded = true;
+			var last:String = Mods.currentModDirectory;
+			Mods.currentModDirectory = folder;
+			settings = psychlua.LuaUtils.loadModOptions(folder);
+			Mods.currentModDirectory = last;
+		}
+		return settings;
+	}
 
 	public function new(folder:String)
 	{
@@ -884,8 +969,6 @@ class ModItem extends FlxSpriteGroup
 
 		this.folder = folder;
 		pack = Mods.getPack(folder);
-
-		settings = psychlua.LuaUtils.loadModOptions(folder);
 
 		selectBg = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
 		selectBg.alpha = 0.8;

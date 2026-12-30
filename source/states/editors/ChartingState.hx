@@ -532,15 +532,6 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		].join('\n');
 		fullTipText.screenCenter();
 		add(fullTipText);
-		if(ClientPrefs.data.chartLite) // opcao em Options > Graphics
-		{
-			bg.visible = false;
-			tipText.visible = false;
-			infoBox.isMinimized = true;
-			mainBox.isMinimized = true;
-			waveformEnabled = false;
-			updateWaveform();
-		}
 
 		super.create();
 	}

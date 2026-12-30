@@ -26,7 +26,6 @@ import states.TitleState;
 	public var hudOffsets:Array<Float> = [0, 0, 0, 0, 0, 0];
 	public var autoPause:Bool = true;
 	public var antialiasing:Bool = true;
-	public var chartLite:Bool = false; // Chart Editor leve
 	public var noteSkin:String = 'Default';
 	public var splashSkin:String = 'Psych';
 	public var splashAlpha:Float = 0.6;

@@ -114,7 +114,10 @@ class BaseOptionsMenu extends MusicBeatSubstate
 
 		// entrada animada: as opções chegam deslizando
 		for (num => item in grpOptions.members)
-			item.x -= 500 + num * 120;
+		{
+			item.snapToPosition(); // evita todas empilhadas no mesmo lugar
+			item.x -= 500 + Math.max(0, num - curSelected) * 60;
+		}
 
 		highlight.scale.x = 0; // a barra abre do meio
 		descBox.y += 180; // o painel sobe

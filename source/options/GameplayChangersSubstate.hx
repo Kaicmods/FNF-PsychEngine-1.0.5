@@ -29,7 +29,6 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		optionsArray.push(new GameplayOption('Play as Opponent', 'opponentplay', BOOL, false));
 		optionsArray.push(new GameplayOption('Mirror Notes', 'mirrornotes', BOOL, false));
 		optionsArray.push(new GameplayOption('Random Notes', 'randomnotes', BOOL, false));
-		optionsArray.push(new GameplayOption('Export MP4', 'recordmp4', BOOL, false));
 
 		var goption:GameplayOption = new GameplayOption('Scroll Type', 'scrolltype', STRING, 'multiplicative', ["multiplicative", "constant"]);
 		optionsArray.push(goption);

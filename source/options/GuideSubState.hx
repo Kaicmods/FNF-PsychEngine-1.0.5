@@ -40,7 +40,7 @@ class GuideSubState extends MusicBeatSubstate
 			[Language.getPhrase('guide_title_3', 'CTRL: MODIFIERS AND PRACTICE'),
 				Language.getPhrase('guide_body_3', 'Play as Opponent: you play the opponent\'s notes.\nMirror Notes: left becomes right.\nRandom Notes: shuffles the lanes.\n\nPractice Mode: you don\'t die and can use F6 (loop start), F7 (loop end), F8 (clear) and F9/F10 (speed). The screen shows where you missed most.')],
 			[Language.getPhrase('guide_title_4', 'REPLAYS'),
-				Language.getPhrase('guide_body_4', 'Finish a song on the keyboard from the beginning (no Practice, Botplay, Mirror or Random) and the replay is saved.\n\nTo watch: select the same song and press F3.\n\nMP4: put ffmpeg.exe next to the game, turn on CTRL > Export MP4, use fullscreen and press F3. Don\'t pause. Videos go to replays/videos.')],
+				Language.getPhrase('guide_body_4', 'Finish a song on the keyboard from the beginning (no Practice, Botplay, Mirror or Random) and the replay is saved.\n\nTo watch: select the same song and press F3.')],
 			[Language.getPhrase('guide_title_5', 'MODS'),
 				Language.getPhrase('guide_body_5', 'Install: open the mods menu and drag a folder or .zip onto the window.\nE: exports the selected mod to the exports folder.\n\nV-Slice and Codename mods: songs, characters and stages are converted when you open the menus. Their .hxc/.hx scripts are not converted.\n\nGlobal mods don\'t run their scripts folder during other mods\' songs.')],
 			[Language.getPhrase('guide_title_6', 'PERFORMANCE'),
@@ -115,6 +115,10 @@ class GuideSubState extends MusicBeatSubstate
 		body.text = StringTools.replace(pages[page][1], '—', '-'); // a fonte vcr não tem travessão
 		counter.text = '${page + 1}/${pages.length}';
 
+		#if DISCORD_ALLOWED
+		DiscordClient.changePresence('Lendo o Guia Fan Made', 'Página ${page + 1}/${pages.length}: ${pages[page][0]}');
+		#end
+
 		// textos longos (ou traduções) diminuem até caber no cartão
 		var size:Int = 22;
 		body.size = size;
@@ -162,6 +166,10 @@ class GuideSubState extends MusicBeatSubstate
 		{
 			FlxG.sound.play(Paths.sound('cancelMenu'));
 			FlxG.mouse.visible = mouseWasVisible;
+			// volta o aviso do menu de onde o guia foi aberto
+			#if DISCORD_ALLOWED
+			DiscordClient.changePresence(Std.isOfType(FlxG.state, OptionsState) ? 'Nas configurações' : 'No menu principal');
+			#end
 			close();
 		}
 	}

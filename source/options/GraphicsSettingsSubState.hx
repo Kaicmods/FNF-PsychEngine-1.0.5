@@ -33,12 +33,6 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 		addOption(option);
 		antialiasingOption = optionsArray.length-1;
 
-		var option:Option = new Option('Lite Chart Editor',
-			'If checked, the Chart Editor opens with less on screen:\nno background, no waveform and minimized boxes.',
-			'chartLite',
-			BOOL);
-		addOption(option);
-
 		var option:Option = new Option('Shaders', //Name
 			"If unchecked, disables shaders.\nIt's used for some visual effects, and also CPU intensive for weaker PCs.", //Description
 			'shaders',
