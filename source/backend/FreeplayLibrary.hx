@@ -93,39 +93,60 @@ class FreeplayLibrary
 	}
 
 	// duração aproximada (última nota do chart) e BPM
+	#if sys
+	static var finished:sys.thread.Deque<Array<String>> = new sys.thread.Deque();
+	static var loading:Map<String, Bool> = [];
+	#end
+
+	// lê o chart em segundo plano; devolve null enquanto não terminou
 	public static function info(song:SongMetadata, difficulty:Int):String
 	{
 		var key:String = id(song) + '|' + difficulty;
-		if(infoCache.exists(key)) return infoCache.get(key);
-
-		var result:String = '';
 		#if sys
+		var done:Array<String> = finished.pop(false);
+		while(done != null)
+		{
+			infoCache.set(done[0], done[1]);
+			loading.remove(done[0]);
+			done = finished.pop(false);
+		}
+		if(infoCache.exists(key)) return infoCache.get(key);
+		if(loading.exists(key)) return null;
+
+		// o caminho depende do mod atual, então é resolvido aqui, fora da thread
 		var previous:String = Mods.currentModDirectory;
 		Mods.currentModDirectory = song.folder;
+		var name:String = Paths.formatToSongPath(song.songName);
+		var path:String = Paths.json('$name/${Highscore.formatSong(name, difficulty)}');
+		Mods.currentModDirectory = previous;
+
+		loading.set(key, true);
+		sys.thread.Thread.create(function() finished.add([key, readChart(path)]));
+		return null;
+		#else
+		return '';
+		#end
+	}
+
+	#if sys
+	static function readChart(path:String):String
+	{
 		try
 		{
-			var name:String = Paths.formatToSongPath(song.songName);
-			var path:String = Paths.json('$name/${Highscore.formatSong(name, difficulty)}');
-			if(FileSystem.exists(path))
-			{
-				var chart:Dynamic = haxe.Json.parse(File.getContent(path));
-				if(chart.song != null && !Std.isOfType(chart.song, String)) chart = chart.song;
+			if(!FileSystem.exists(path)) return '';
+			var chart:Dynamic = haxe.Json.parse(File.getContent(path));
+			if(chart.song != null && !Std.isOfType(chart.song, String)) chart = chart.song;
 
-				var last:Float = 0;
-				for (section in (chart.notes : Array<Dynamic>))
-					for (note in (section.sectionNotes : Array<Dynamic>))
-						if(note[0] > last) last = note[0];
-				var seconds:Int = Std.int(last / 1000);
-				result = '~${Std.int(seconds / 60)}:${StringTools.lpad(Std.string(seconds % 60), '0', 2)}   ${chart.bpm} BPM';
-			}
+			var last:Float = 0;
+			for (section in (chart.notes : Array<Dynamic>))
+				for (note in (section.sectionNotes : Array<Dynamic>))
+					if(note[0] > last) last = note[0];
+			var seconds:Int = Std.int(last / 1000);
+			return '~${Std.int(seconds / 60)}:${StringTools.lpad(Std.string(seconds % 60), '0', 2)}   ${chart.bpm} BPM';
 		}
 		catch(e:Dynamic)
-		{
 			trace('FreeplayLibrary: $e');
-		}
-		Mods.currentModDirectory = previous;
-		#end
-		infoCache.set(key, result);
-		return result;
+		return '';
 	}
+	#end
 }

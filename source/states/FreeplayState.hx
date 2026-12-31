@@ -857,10 +857,6 @@ class FreeplayState extends MusicBeatState
 
 		changeDiff();
 		_updateSongLastDifficulty();
-
-		#if DISCORD_ALLOWED
-		DiscordClient.changePresence('No Freeplay', 'Olhando: ' + songs[curSelected].songName, songs[curSelected].songCharacter);
-		#end
 	}
 
 	inline private function _updateSongLastDifficulty()
@@ -1000,6 +996,7 @@ class FreeplayState extends MusicBeatState
 	}
 	var infoKey:String = '';
 	var infoWait:Float = 0;
+	var infoPending:Bool = false;
 
 	// F: favorita, F1: filtro; devolve true se a lista for recarregar
 	function updateLibrary(elapsed:Float):Bool
@@ -1027,12 +1024,24 @@ class FreeplayState extends MusicBeatState
 		{
 			infoKey = key;
 			infoWait = 0.3; // só lê o chart quando a seleção para
-			showInfo(song, '');
+			infoPending = true;
+			infoText.text = '';
 		}
 		else if(infoWait > 0)
 		{
 			infoWait -= elapsed;
-			if(infoWait <= 0) showInfo(song, backend.FreeplayLibrary.info(song, curDifficulty));
+			#if DISCORD_ALLOWED
+			if(infoWait <= 0) DiscordClient.changePresence('No Freeplay', 'Olhando: ' + song.songName, song.songCharacter);
+			#end
+		}
+		else if(infoPending)
+		{
+			var details:String = backend.FreeplayLibrary.info(song, curDifficulty);
+			if(details != null)
+			{
+				infoPending = false;
+				showInfo(song, details);
+			}
 		}
 		return false;
 	}
@@ -1106,6 +1115,17 @@ class FreeplayState extends MusicBeatState
 			}
 			icon.scale.set(pulse, pulse);
 			_lastVisibles.push(i);
+		}
+
+		// deixa os vizinhos prontos aos poucos, para não criar tudo na hora de rolar
+		for (step in 1...21)
+		{
+			var near:Int = curSelected + (step % 2 == 0 ? -(step >> 1) : (step + 1) >> 1);
+			if(near < 0 || near >= songs.length || songItems[near] != null) continue;
+			createSongItem(near);
+			songItems[near].visible = songItems[near].active = false;
+			iconArray[near].visible = iconArray[near].active = false;
+			break;
 		}
 
 		// libera textos e ícones que ficaram longe (menos objetos na memória)

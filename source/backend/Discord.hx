@@ -23,9 +23,18 @@ class DiscordClient
 	static var sessionStart:Int = Std.int(Date.now().getTime() / 1000);
 
 	// ícone de mod: o Discord só mostra imagem da internet, listada em data/discordIcons.json
+	static var iconCache:Map<String, String> = [];
+
 	public static function iconKey(name:String):String
 	{
 		if(name == null) return null;
+		var id:String = Mods.currentModDirectory + '|' + name;
+		if(!iconCache.exists(id)) iconCache.set(id, findIcon(name));
+		return iconCache.get(id);
+	}
+
+	static function findIcon(name:String):String
+	{
 		try
 		{
 			var text:String = Paths.getTextFromFile('data/discordIcons.json');
