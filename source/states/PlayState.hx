@@ -1595,6 +1595,14 @@ class PlayState extends MusicBeatState
 		totalColumns = chartMania ? Mania.keys : 4;
 		var laneOrder:Array<Int> = Mania.laneOrder(ClientPrefs.getGameplaySetting('mirrornotes') == true,
 			ClientPrefs.getGameplaySetting('randomnotes') == true);
+		var placedNotes:Map<String, Note> = [];
+		var ownNotes:Map<String, Bool> = []; // notas que já são suas no modo oponente
+		if(opponentPlay)
+			for (section in sectionsData)
+				for (data in (section.sectionNotes : Array<Dynamic>))
+					if(data[1] >= totalColumns)
+						ownNotes.set(Std.int(data[1] % totalColumns) + '|' + Math.round(data[0]), true);
+
 		for (section in sectionsData)
 		{
 			if (section.changeBPM != null && section.changeBPM && section.bpm != null && daBpm != section.bpm)
@@ -1618,6 +1626,11 @@ class PlayState extends MusicBeatState
 					holdLength = 0.0;
 
 				var gottaHitNote:Bool = (songNotes[1] < totalColumns) != opponentPlay;
+				// nota de mecânica do lado do bf passa para você, se não cair em cima de uma nota sua
+				if(opponentPlay && songNotes[1] < totalColumns && noteType != null
+					&& !['', 'Alt Animation', 'Hey!', 'GF Sing', 'No Animation'].contains(noteType)
+					&& !ownNotes.exists(noteColumn + '|' + Math.round(spawnTime)))
+					gottaHitNote = true;
 
 				var lane:Int = chartMania ? noteColumn : Mania.rechart(noteColumn, gottaHitNote, spawnTime, holdLength);
 				if(lane < 0) continue;
@@ -1625,29 +1638,26 @@ class PlayState extends MusicBeatState
 				noteColumn = Mania.dir(lane);
 
 
-				if (i != 0) {
-					// CLEAR ANY POSSIBLE GHOST NOTES
-					for (evilNote in unspawnNotes) {
-						var matches: Bool = (lane == evilNote.lane && gottaHitNote == evilNote.mustPress && evilNote.noteType == noteType);
-						if (matches && Math.abs(spawnTime - evilNote.strumTime) < flixel.math.FlxMath.EPSILON) {
-							if (evilNote.tail.length > 0)
-								for (tail in evilNote.tail)
-								{
-									tail.destroy();
-									unspawnNotes.remove(tail);
-								}
-							evilNote.destroy();
-							unspawnNotes.remove(evilNote);
-							ghostNotesCaught++;
-							//continue;
-						}
+				// CLEAR ANY POSSIBLE GHOST NOTES
+				var ghostKey:String = '$lane|$gottaHitNote|$noteType|$spawnTime';
+				var evilNote:Note = placedNotes.get(ghostKey);
+				if (evilNote != null)
+				{
+					for (tail in evilNote.tail)
+					{
+						tail.destroy();
+						unspawnNotes.remove(tail);
 					}
+					evilNote.destroy();
+					unspawnNotes.remove(evilNote);
+					ghostNotesCaught++;
 				}
 
 				var swagNote:Note = new Note(spawnTime, noteColumn, oldNote);
 				swagNote.lane = lane;
+				placedNotes.set(ghostKey, swagNote);
 				var isAlt: Bool = section.altAnim && !gottaHitNote;
-				swagNote.gfNote = (section.gfSection && (gottaHitNote != opponentPlay) == section.mustHitSection);
+				swagNote.gfNote = (section.gfSection && (songNotes[1] < totalColumns) == section.mustHitSection);
 				swagNote.animSuffix = isAlt ? "-alt" : "";
 				swagNote.mustPress = gottaHitNote;
 				swagNote.sustainLength = holdLength;
@@ -2118,8 +2128,7 @@ class PlayState extends MusicBeatState
 				callOnLuas('onSpawnNote', [notes.members.indexOf(dunceNote), dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
 				callOnHScript('onSpawnNote', [dunceNote]);
 
-				var index:Int = unspawnNotes.indexOf(dunceNote);
-				unspawnNotes.splice(index, 1);
+				unspawnNotes.remove(dunceNote);
 			}
 		}
 
@@ -2891,13 +2900,24 @@ class PlayState extends MusicBeatState
 			Paths.image(uiFolder + 'num' + i + uiPostfix);
 	}
 
+	var lastPopup:Float = -1000;
+	var lastSplash:Map<Int, Float> = [];
+
 	private function popUpScore(note:Note = null):Void
 	{
 		var noteDiff:Float = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
-		showTiming((note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset) / playbackRate);
+		var early:Float = (note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset) / playbackRate;
 		vocals.volume = 1;
 
-		if (!ClientPrefs.data.comboStacking && comboGroup.members.length > 0)
+		// em spam, desenhar nota, combo e ms a cada acerto trava o jogo
+		var drawPopup:Bool = Math.abs(Conductor.songPosition - lastPopup) >= 60;
+		if(drawPopup)
+		{
+			lastPopup = Conductor.songPosition;
+			showTiming(early);
+		}
+
+		if (drawPopup && !ClientPrefs.data.comboStacking && comboGroup.members.length > 0)
 		{
 			for (spr in comboGroup)
 			{
@@ -2933,6 +2953,8 @@ class PlayState extends MusicBeatState
 				RecalculateRating(false);
 			}
 		}
+
+		if(!drawPopup) return; // pontos já contados; só pula o desenho
 
 		var uiFolder:String = "";
 		var antialias:Bool = ClientPrefs.data.antialiasing;
@@ -3331,6 +3353,30 @@ class PlayState extends MusicBeatState
 		}
 		if(opponentPlay && opponentVocals.length > 0) opponentVocals.volume = 0;
 		else vocals.volume = 0;
+
+		if(opponentPlay && dad != null) tintMiss(dad);
+	}
+
+	var missTimer:FlxTimer;
+	var colorBeforeMiss:FlxColor;
+	var alphaBeforeMiss:Float;
+
+	function tintMiss(char:Character)
+	{
+		if(missTimer == null || missTimer.finished)
+		{
+			colorBeforeMiss = char.color;
+			alphaBeforeMiss = char.alpha;
+		}
+		else missTimer.cancel();
+
+		char.color = 0xFF9C8466;
+		char.alpha = alphaBeforeMiss * 0.7;
+		missTimer = new FlxTimer().start(0.35, function(_)
+		{
+			char.color = colorBeforeMiss;
+			char.alpha = alphaBeforeMiss;
+		});
 	}
 
 	function opponentNoteHit(note:Note):Void
@@ -3495,6 +3541,10 @@ class PlayState extends MusicBeatState
 
 	public function spawnNoteSplashOnNote(note:Note) {
 		if(note != null) {
+			// no máximo um splash a cada 90ms por tecla
+			if(lastSplash.exists(note.lane) && Math.abs(Conductor.songPosition - lastSplash.get(note.lane)) < 90) return;
+			lastSplash.set(note.lane, Conductor.songPosition);
+
 			var strum:StrumNote = playerStrums.members[note.lane];
 			if(strum != null)
 				spawnNoteSplash(strum.x, strum.y, note.noteData, note, strum);
