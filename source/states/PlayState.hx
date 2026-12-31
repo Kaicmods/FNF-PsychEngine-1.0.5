@@ -1213,6 +1213,7 @@ class PlayState extends MusicBeatState
 		inCutscene = false;
 		var ret:Dynamic = callOnScripts('onStartCountdown', null, true);
 		if(ret != LuaUtils.Function_Stop) {
+			#if HSCRIPT_ALLOWED if(!psychlua.VSliceScripts.countdown()) return false; #end
 			if (skipCountdown || startOnTime > 0) skipArrowStartTween = true;
 
 			canPause = true;
@@ -1232,7 +1233,6 @@ class PlayState extends MusicBeatState
 			Conductor.songPosition = -Conductor.crochet * 5 + Conductor.offset;
 			setOnScripts('startedCountdown', true);
 			callOnScripts('onCountdownStarted');
-			#if HSCRIPT_ALLOWED psychlua.VSliceScripts.call('onCountdownStart', [{}]); #end
 
 			var swagCounter:Int = 0;
 			if (startOnTime > 0) {
@@ -2000,6 +2000,7 @@ class PlayState extends MusicBeatState
 
 	override public function update(elapsed:Float)
 	{
+		if(lockRating()) updateScore(false, false); // desfaz mudanças feitas por script
 		#if DISCORD_ALLOWED
 		// atualiza o cartão a cada 5s (o Discord limita a frequência)
 		rpcTimer += elapsed;
@@ -2780,6 +2781,7 @@ class PlayState extends MusicBeatState
 		if(ret != LuaUtils.Function_Stop && !transitioning)
 		{
 			#if !switch
+			lockRating();
 			var percent:Float = ratingPercent;
 			if(Math.isNaN(percent)) percent = 0;
 			if(watching == null) Highscore.saveScore(Song.loadedSongName, songScore, storyDifficulty, percent);
@@ -2950,6 +2952,15 @@ class PlayState extends MusicBeatState
 			{
 				songHits++;
 				totalPlayed++;
+				// valores fixos, para o mod não mudar o peso de cada nota
+				realPlayed++;
+				switch(daRating.name)
+				{
+					case 'sick': realHit += 1;
+					case 'good': realHit += 0.67; realGood++;
+					case 'bad': realHit += 0.34; realBad++;
+					default: realBad++;
+				}
 				RecalculateRating(false);
 			}
 		}
@@ -3329,8 +3340,9 @@ class PlayState extends MusicBeatState
 
 		health -= subtract * healthLoss;
 		songScore -= 10;
-		if(!endingSong) songMisses++;
+		if(!endingSong) { songMisses++; realMisses++; }
 		totalPlayed++;
+		realPlayed++;
 		RecalculateRating(true);
 
 		// play character anims
@@ -3904,6 +3916,38 @@ class PlayState extends MusicBeatState
 	public var ratingName:String = '?';
 	public var ratingPercent:Float;
 	public var ratingFC:String;
+	// Anti-script: contagem própria, que os callbacks de Lua não alteram
+	private var realHit:Float = 0;
+	private var realPlayed:Int = 0;
+	private var realMisses:Int = 0;
+	private var realBad:Int = 0; // bads + shits
+	private var realGood:Int = 0;
+
+	function lockRating():Bool
+	{
+		if(realPlayed == 0) return false;
+		var percent:Float = Math.min(1, realHit / realPlayed);
+		var fc:String = realMisses >= 10 ? 'Clear' : realMisses > 0 ? 'SDCB' : realBad > 0 ? 'FC' : realGood > 0 ? 'GFC' : 'SFC';
+		var name:String = ratingStuff[ratingStuff.length-1][0];
+		if(percent < 1)
+			for (i in 0...ratingStuff.length-1)
+				if(percent < ratingStuff[i][1])
+				{
+					name = ratingStuff[i][0];
+					break;
+				}
+
+		var changed:Bool = ratingPercent != percent || ratingFC != fc || ratingName != name
+			|| totalPlayed != realPlayed || totalNotesHit != realHit || songMisses < realMisses;
+		ratingPercent = percent;
+		ratingFC = fc;
+		ratingName = name;
+		totalPlayed = realPlayed;
+		totalNotesHit = realHit;
+		if(songMisses < realMisses) songMisses = realMisses;
+		return changed;
+	}
+
 	public function RecalculateRating(badHit:Bool = false, scoreBop:Bool = true) {
 		setOnScripts('score', songScore);
 		setOnScripts('misses', songMisses);
@@ -3932,6 +3976,7 @@ class PlayState extends MusicBeatState
 			}
 			fullComboFunction();
 		}
+		lockRating();
 		setOnScripts('rating', ratingPercent);
 		setOnScripts('ratingName', ratingName);
 		setOnScripts('ratingFC', ratingFC);

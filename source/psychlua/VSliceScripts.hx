@@ -19,9 +19,12 @@ class VSliceScripts
 	static var game:VPlayState;
 	static var characters:Map<String, String> = []; // id do V-Slice -> nome no Psych
 
+	static var dialogueSeen:String; // para nao repetir ao reiniciar a musica
+
 	public static function load()
 	{
 		destroy();
+		if(!PlayState.seenCutscene) dialogueSeen = null;
 		var play:PlayState = PlayState.instance;
 		if(Mods.currentModDirectory == null || Mods.currentModDirectory.length < 1) return;
 
@@ -92,6 +95,7 @@ class VSliceScripts
 	{
 		if(base == null) return null;
 		if(base == 'SongEvent' || base == 'ScriptedSongEvent') return 'SongEvent';
+		if(base == 'Song' || base == 'ScriptedSong') return 'Song';
 		if(base == 'Module' || base == 'ScriptedModule' || base == 'BaseModule') return 'Module';
 		if(base.indexOf('NoteKind') >= 0 || base == 'NoteType') return 'NoteKind';
 		if(StringTools.endsWith(base, 'Character') || base == 'BaseCharacter' || base == 'ScriptedCharacter') return 'Character';
@@ -128,6 +132,11 @@ class VSliceScripts
 		switch(script.base)
 		{
 			case 'Module': return true;
+			case 'Song':
+				// o id da variação vem como "musica-variacao", igual ao nome convertido
+				var id:String = Paths.formatToSongPath(script.id);
+				return id == Paths.formatToSongPath(PlayState.SONG.song)
+					|| id == Paths.formatToSongPath(backend.Song.loadedSongName);
 			case 'Stage': return script.id == PlayState.curStage;
 			case 'Character':
 				var play:PlayState = PlayState.instance;
@@ -160,6 +169,34 @@ class VSliceScripts
 				error('$key: $e');
 			}
 		}
+	}
+
+	// false = o script cancelou a contagem para tocar um vídeo antes.
+	// Só respeita o cancelamento se o vídeo abriu, para o jogo nunca ficar travado.
+	public static function countdown():Bool
+	{
+		var play:PlayState = PlayState.instance;
+		var folder:String = Paths.formatToSongPath(backend.Song.loadedSongName);
+		if(PlayState.isStoryMode && dialogueSeen != folder && Mods.currentModDirectory != null
+			&& Mods.currentModDirectory.length > 0)
+		{
+			var lines:Array<Dynamic> = substates.ModDialogueSubState.find(folder);
+			if(lines != null)
+			{
+				dialogueSeen = folder;
+				play.inCutscene = true;
+				play.openSubState(new substates.ModDialogueSubState(lines, play.camOther, function() play.startCountdown()));
+				return false;
+			}
+		}
+
+		if(scripts.length < 1) return true;
+		var event:Dynamic = {eventCanceled: false};
+		var cancel = function() event.eventCanceled = true;
+		event.cancel = cancel;
+		event.cancelEvent = cancel;
+		call('onCountdownStart', [event]);
+		return !(event.eventCanceled && PlayState.instance.videoCutscene != null);
 	}
 
 	// acerto ou erro de nota; o script pode mudar quanto de vida ela dá ou tira
@@ -214,6 +251,7 @@ class VSliceScripts
 		iris.set('PlayState', {instance: game}, true);
 		// nomes do V-Slice usados por alguns mods
 		iris.set('OptionsState', options.OptionsState, true);
+		iris.set('VideoCutscene', {play: playVideo}, true);
 		iris.set('GameOverSubState', new VGameOver(), true);
 		iris.set('PauseSubState', {musicSuffix: ''}, true);
 		iris.set('BlendMode', {ADD: openfl.display.BlendMode.ADD, MULTIPLY: openfl.display.BlendMode.MULTIPLY,
@@ -237,7 +275,7 @@ class VSliceScripts
 		iris.set('ModuleHandler', {getModule: getModule}, true);
 		iris.set('CharacterDataParser', {fetchCharacter: fetchCharacter}, true);
 		iris.set('CharacterType', {BF: 'bf', DAD: 'dad', GF: 'gf'}, true);
-		iris.set('Paths', {image: image, getSparrowAtlas: sparrow, frag: frag, sound: sound, music: music, font: font}, true);
+		iris.set('Paths', {image: image, getSparrowAtlas: sparrow, frag: frag, sound: sound, music: music, font: font, videos: videos}, true);
 		iris.set('FlxColor', VColor, true);
 		iris.set('FunkinSprite', VSprite, true);
 		iris.set('FlxSprite', VSprite, true);
@@ -278,6 +316,11 @@ class VSliceScripts
 	static function ignore(key:Dynamic) {} // o Psych carrega quando precisar
 	static function playOnce(asset:Dynamic, ?volume:Float)
 		flixel.FlxG.sound.play(asset, volume == null ? 1 : volume);
+
+	static function videos(key:String, ?library:String):String return key;
+
+	static function playVideo(name:String)
+		PlayState.instance.startVideo(name);
 
 	static function frag(key:String):String
 		return Paths.mods(Mods.currentModDirectory + '/shaders/$key.frag');
