@@ -3925,6 +3925,7 @@ class PlayState extends MusicBeatState
 
 	function lockRating():Bool
 	{
+		if(ClientPrefs.data.modRatings) return false; // o mod cuida das avaliações
 		if(realPlayed == 0) return false;
 		var percent:Float = Math.min(1, realHit / realPlayed);
 		var fc:String = realMisses >= 10 ? 'Clear' : realMisses > 0 ? 'SDCB' : realBad > 0 ? 'FC' : realGood > 0 ? 'GFC' : 'SFC';

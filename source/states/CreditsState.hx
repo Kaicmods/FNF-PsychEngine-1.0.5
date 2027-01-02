@@ -16,6 +16,22 @@ class CreditsState extends MusicBeatState
 	var descBox:AttachedSprite;
 
 	var offsetThing:Float = -75;
+	var txtCounter:FlxText;
+
+	// páginas: '' = créditos da engine, o resto = um mod cada
+	static var curPage:Int = 0;
+	static var enterDir:Int = -1; // lado de onde os nomes entram
+	var pages:Array<String> = [''];
+	var exitDir:Int = -1;
+	var btnPrev:FlxSprite;
+	var btnNext:FlxSprite;
+
+	// Mods de cada criador. A chave é o nome igual ao da lista de créditos.
+	// Exemplo: "Kaic Mods 3" => ["Nome do mod 1", "Nome do mod 2"],
+	var creatorMods:Map<String, Array<String>> = [
+		"Kaic Mods 3" => ["Retro Arcade", "Miku", "Elements", "Badman"],
+		"Kaicmods" => ["Retro Arcade", "Miku", "Elements", "Badman"]
+	];
 
 	override function create()
 	{
@@ -30,12 +46,13 @@ class CreditsState extends MusicBeatState
 		add(bg);
 		bg.screenCenter();
 		
+		// quadriculado em movimento, igual ao menu inicial
+		var grid = new flixel.addons.display.FlxBackdrop(flixel.addons.display.FlxGridOverlay.createGrid(80, 80, 160, 160, true, 0x26FFFFFF, 0x0));
+		grid.velocity.set(30, 30);
+		add(grid);
+
 		grpOptions = new FlxTypedGroup<Alphabet>();
 		add(grpOptions);
-
-		#if MODS_ALLOWED
-		for (mod in Mods.parseList().enabled) pushModCreditsToList(mod);
-		#end
 
 		var defaultList:Array<Array<String>> = [ //Name - Icon name - Description - Link - BG Color
 			["Psych Engine 1.0.5 Fan Made"],
@@ -71,8 +88,17 @@ class CreditsState extends MusicBeatState
 			["Join the Psych Ward!", "discord", "", "https://discord.gg/2ka77eMXDv", "5165F6"]
 		];
 		
-		for(i in defaultList)
-			creditsStuff.push(i);
+		#if MODS_ALLOWED
+		for (mod in Mods.parseList().enabled)
+			if(getModCredits(mod).length > 0) pages.push(mod);
+		#end
+		curPage = FlxMath.wrap(curPage, 0, pages.length - 1);
+
+		// só mostra os créditos da página atual
+		creditsStuff = defaultList;
+		#if MODS_ALLOWED
+		if(pages[curPage] != '') creditsStuff = getModCredits(pages[curPage]);
+		#end
 	
 		for (i => credit in creditsStuff)
 		{
@@ -112,6 +138,72 @@ class CreditsState extends MusicBeatState
 			else optionText.alignment = CENTERED;
 		}
 		
+		var topBar:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, 56, FlxColor.BLACK);
+		topBar.alpha = 0.7;
+		add(topBar);
+		add(new FlxSprite(0, 56).makeGraphic(FlxG.width, 4, 0xFFFFD500));
+
+		var title:FlxText = new FlxText(20, 12, 0, "CREDITOS", 32);
+		title.setFormat(Paths.font("vcr.ttf"), 32, 0xFFFFD500, LEFT);
+		add(title);
+		txtCounter = new FlxText(0, 18, FlxG.width - 20, "", 20);
+		txtCounter.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.WHITE, RIGHT);
+		add(txtCounter);
+
+		// topo: nome do mod e quem fez
+		var modName:String = 'Psych Engine';
+		var author:String = 'Psych Engine Team';
+		#if MODS_ALLOWED
+		var folder:String = pages[curPage];
+		if(folder != '')
+		{
+			var pack:Dynamic = Mods.getPack(folder);
+			modName = (pack != null && pack.name != null) ? pack.name : folder;
+			author = '';
+			for (line in creditsStuff)
+			{
+				if(line.length < 5) continue;
+				if(author == '') author = line[0]; // sem "creator", usa a primeira pessoa
+				if(line[2].toLowerCase().indexOf('creator mod') != -1 || line[2].toLowerCase().indexOf('mod creator') != -1)
+				{
+					author = line[0];
+					break;
+				}
+			}
+		}
+		#end
+		var nameBox:FlxSprite = new FlxSprite(240, 0).makeGraphic(FlxG.width - 480, 92, 0xE6000000);
+		add(nameBox);
+		var txtMod:FlxText = new FlxText(250, 8, FlxG.width - 500, modName, 36);
+		txtMod.setFormat(Paths.font("vcr.ttf"), 36, 0xFFFFD500, CENTER);
+		txtMod.wordWrap = false;
+		add(txtMod);
+		var txtAuthor:FlxText = new FlxText(250, 56, FlxG.width - 500, 'Feito por: ' + author, 22);
+		txtAuthor.setFormat(Paths.font("vcr.ttf"), 22, FlxColor.WHITE, CENTER);
+		add(txtAuthor);
+
+		// painel lateral: onde clicar/tocar para trocar de mod
+		if(pages.length > 1)
+		{
+			var side:FlxSprite = new FlxSprite(FlxG.width - 230, 190).makeGraphic(220, 220, 0xCC000000);
+			add(side);
+			var help:FlxText = new FlxText(side.x + 10, side.y + 12, 200, 'Toque nas setas\nou aperte Q / E\npara trocar de mod', 20);
+			help.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.WHITE, CENTER);
+			add(help);
+
+			btnPrev = new FlxSprite(side.x + 15, side.y + 112).makeGraphic(90, 90, 0xFFFFD500);
+			btnNext = new FlxSprite(side.x + 115, side.y + 112).makeGraphic(90, 90, 0xFFFFD500);
+			add(btnPrev);
+			add(btnNext);
+			for (num => button in [btnPrev, btnNext])
+			{
+				var arrow:FlxText = new FlxText(button.x, button.y + 20, 90, num == 0 ? '<' : '>', 48);
+				arrow.setFormat(Paths.font("vcr.ttf"), 48, FlxColor.BLACK, CENTER);
+				add(arrow);
+			}
+			FlxG.mouse.visible = true;
+		}
+
 		descBox = new AttachedSprite();
 		descBox.makeGraphic(1, 1, FlxColor.BLACK);
 		descBox.xAdd = -10;
@@ -130,6 +222,19 @@ class CreditsState extends MusicBeatState
 		bg.color = CoolUtil.colorFromString(creditsStuff[curSelected][4]);
 		intendedColor = bg.color;
 		changeSelection();
+
+		// entrada: nomes chegam pela esquerda, um depois do outro
+		for (num => item in grpOptions.members)
+		{
+			var delay:Float = Math.min(Math.abs(num - curSelected), 6) * 0.05;
+			if(item.bold)
+			{
+				var home:Float = item.x;
+				item.x += enterDir * FlxG.width;
+				FlxTween.tween(item, {x: home}, 0.5, {ease: FlxEase.backOut, startDelay: delay});
+			}
+			else item.x = enterDir < 0 ? -500 - delay * 2000 : FlxG.width + 200 + delay * 2000;
+		}
 		super.create();
 	}
 
@@ -179,11 +284,26 @@ class CreditsState extends MusicBeatState
 			if(controls.ACCEPT && (creditsStuff[curSelected][3] == null || creditsStuff[curSelected][3].length > 4)) {
 				CoolUtil.browserLoad(creditsStuff[curSelected][3]);
 			}
-			if (controls.BACK)
+			var tapPrev:Bool = btnPrev != null && FlxG.mouse.justPressed && FlxG.mouse.overlaps(btnPrev);
+			var tapNext:Bool = btnNext != null && FlxG.mouse.justPressed && FlxG.mouse.overlaps(btnNext);
+			if(!quitting && pages.length > 1 && (FlxG.keys.justPressed.Q || FlxG.keys.justPressed.E || tapPrev || tapNext))
+			{
+				var change:Int = (FlxG.keys.justPressed.E || tapNext) ? 1 : -1;
+				FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
+				leave(-change, function()
+				{
+					curPage = FlxMath.wrap(curPage + change, 0, pages.length - 1);
+					enterDir = change;
+					FlxTransitionableState.skipNextTransIn = true;
+					FlxTransitionableState.skipNextTransOut = true;
+					MusicBeatState.resetState();
+				});
+			}
+			if (!quitting && controls.BACK)
 			{
 				FlxG.sound.play(Paths.sound('cancelMenu'));
-				MusicBeatState.switchState(new MainMenuState());
-				quitting = true;
+				enterDir = -1;
+				leave(-1, function() MusicBeatState.switchState(new MainMenuState()));
 			}
 		}
 		
@@ -192,7 +312,11 @@ class CreditsState extends MusicBeatState
 			if(!item.bold)
 			{
 				var lerpVal:Float = Math.exp(-elapsed * 12);
-				if(item.targetY == 0)
+				if(quitting)
+				{
+					item.x = FlxMath.lerp(exitDir < 0 ? -1500 : FlxG.width + 700, item.x, Math.exp(-elapsed * 7));
+				}
+				else if(item.targetY == 0)
 				{
 					var lastX:Float = item.x;
 					item.screenCenter(X);
@@ -205,6 +329,21 @@ class CreditsState extends MusicBeatState
 			}
 		}
 		super.update(elapsed);
+	}
+
+	// animação de saída; dir: -1 esquerda, 1 direita
+	function leave(dir:Int, onDone:Void->Void)
+	{
+		quitting = true;
+		exitDir = dir;
+		for (item in grpOptions.members)
+		{
+			FlxTween.cancelTweensOf(item);
+			if(item.bold) FlxTween.tween(item, {x: item.x + dir * FlxG.width}, 0.4, {ease: FlxEase.backIn});
+		}
+		if(moveTween != null) moveTween.cancel();
+		FlxTween.tween(descText, {y: FlxG.height + 40}, 0.35, {ease: FlxEase.quadIn});
+		new FlxTimer().start(0.45, function(_) onDone());
 	}
 
 	var moveTween:FlxTween = null;
@@ -237,7 +376,21 @@ class CreditsState extends MusicBeatState
 			}
 		}
 
-		descText.text = creditsStuff[curSelected][2];
+		var desc:String = creditsStuff[curSelected][2];
+		var mods:Array<String> = creatorMods.get(creditsStuff[curSelected][0]);
+		if(mods != null)
+			desc += '\n\nMods: ' + (mods.length > 0 ? mods.join(', ') : 'lista em breve');
+		descText.text = desc;
+
+		var total:Int = 0;
+		var position:Int = 0;
+		for (i in 0...creditsStuff.length)
+		{
+			if(unselectableCheck(i)) continue;
+			total++;
+			if(i <= curSelected) position++;
+		}
+		txtCounter.text = position + ' / ' + total;
 		if(descText.text.trim().length > 0)
 		{
 			descText.visible = descBox.visible = true;
@@ -253,8 +406,9 @@ class CreditsState extends MusicBeatState
 	}
 
 	#if MODS_ALLOWED
-	function pushModCreditsToList(folder:String)
+	function getModCredits(folder:String):Array<Array<String>>
 	{
+		var list:Array<Array<String>> = [];
 		var creditsFile:String = Paths.mods(folder + '/data/credits.txt');
 		
 		#if TRANSLATIONS_ALLOWED
@@ -265,14 +419,20 @@ class CreditsState extends MusicBeatState
 		if (#if TRANSLATIONS_ALLOWED (FileSystem.exists(translatedCredits) && (creditsFile = translatedCredits) == translatedCredits) || #end FileSystem.exists(creditsFile))
 		{
 			var firstarray:Array<String> = File.getContent(creditsFile).split('\n');
+			var hasPerson:Bool = false;
 			for(i in firstarray)
 			{
-				var arr:Array<String> = i.replace('\\n', '\n').split("::");
-				if(arr.length >= 5) arr.push(folder);
-				creditsStuff.push(arr);
+				var arr:Array<String> = i.trim().replace('\\n', '\n').split("::");
+				if(arr.length >= 5)
+				{
+					arr.push(folder);
+					hasPerson = true;
+				}
+				if(arr.length == 1 || arr.length >= 5) list.push(arr);
 			}
-			creditsStuff.push(['']);
+			if(!hasPerson) list = [];
 		}
+		return list;
 	}
 	#end
 

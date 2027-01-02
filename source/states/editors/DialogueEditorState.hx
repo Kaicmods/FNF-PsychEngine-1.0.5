@@ -25,6 +25,15 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 	var dialogueFile:DialogueFile = null;
 	var unsavedProgress:Bool = false;
 
+	// guardado enquanto o usuário está no editor de retratos
+	static var keptFile:DialogueFile = null;
+	static var keptLine:Int = 0;
+	static var keptUnsaved:Bool = false;
+	static var keptName:String = 'dialogue.json';
+	var fileName:String = 'dialogue.json';
+	var removedLines:Array<{index:Int, line:DialogueLine}> = [];
+	var txtStatus:FlxText;
+
 	override function create() {
 		persistentUpdate = persistentDraw = true;
 		FlxG.camera.bgColor = FlxColor.fromHSL(0, 0, 0.5);
@@ -61,10 +70,19 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 		box.updateHitbox();
 		add(box);
 
+		if(keptFile != null) // voltando do editor de retratos
+		{
+			dialogueFile = keptFile;
+			curSelected = keptLine;
+			unsavedProgress = keptUnsaved;
+			fileName = keptName;
+			keptFile = null;
+		}
+
 		addEditorBox();
 		FlxG.mouse.visible = true;
 
-		var addLineText:FlxText = new FlxText(10, 10, FlxG.width - 20, 'Press O to remove the current dialogue line, Press P to add another line after the current one.', 8);
+		var addLineText:FlxText = new FlxText(10, 10, FlxG.width - 20, 'O: remove line  P: add line  CTRL+D: duplicate  CTRL+LEFT/RIGHT: move  CTRL+Z: restore  F2: portrait editor', 8);
 		addLineText.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		addLineText.scrollFactor.set();
 		add(addLineText);
@@ -82,6 +100,9 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 		daText = new TypedAlphabet(DialogueBoxPsych.DEFAULT_TEXT_X, DialogueBoxPsych.DEFAULT_TEXT_Y, DEFAULT_TEXT);
 		daText.setScale(0.7);
 		add(daText);
+		txtStatus = new FlxText(10, FlxG.height - 30, FlxG.width - 20, '');
+		txtStatus.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(txtStatus);
 		changeText();
 		super.create();
 	}
@@ -89,7 +110,7 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 	var UI_box:PsychUIBox;
 	function addEditorBox()
 	{
-		UI_box = new PsychUIBox(FlxG.width - 260, 10, 250, 210, ['Dialogue Line']);
+		UI_box = new PsychUIBox(FlxG.width - 260, 10, 250, 240, ['Dialogue Line']);
 		UI_box.scrollFactor.set();
 		addDialogueLineUI();
 		add(UI_box);
@@ -142,6 +163,7 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 		tab_group.add(soundInputText);
 		tab_group.add(lineInputText);
 		tab_group.add(loadButton);
+		tab_group.add(new PsychUIButton(20, loadButton.y + 30, "Edit Portrait", function() openPortraitEditor()));
 		tab_group.add(saveButton);
 	}
 
@@ -198,7 +220,10 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 		character.playAnim(); //Plays random animation
 		characterAnimSpeed();
 
-		if(character.animation.curAnim != null && character.jsonFile.animations != null) {
+		// personagem novo pode ter menos animações que o anterior
+		if(character.jsonFile.animations != null && curAnim >= character.jsonFile.animations.length) curAnim = 0;
+
+		if(character.animation.curAnim != null && character.jsonFile.animations != null && character.jsonFile.animations.length > 0) {
 			animText.text = 'Animation: ' + character.jsonFile.animations[curAnim].anim + ' (' + (curAnim + 1) +' / ' + character.jsonFile.animations.length + ') - Press W or S to scroll';
 		} else {
 			animText.text = 'ERROR! NO ANIMATIONS FOUND';
@@ -305,9 +330,48 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 			}
 		}
 
+		var status:String = fileName + (unsavedProgress ? '  * UNSAVED' : '');
+		if(txtStatus.text != status) txtStatus.text = status;
+
 		if(PsychUIInputText.focusOn == null)
 		{
 			ClientPrefs.toggleVolumeKeys(true);
+			if(FlxG.keys.justPressed.F2) {
+				openPortraitEditor();
+				return;
+			}
+			if(FlxG.keys.pressed.CONTROL) {
+				var lines = dialogueFile.dialogue;
+				if(FlxG.keys.justPressed.S) saveDialogue();
+				else if(FlxG.keys.justPressed.O) loadDialogue();
+				else if(FlxG.keys.justPressed.D) {
+					var copy:DialogueLine = Reflect.copy(lines[curSelected]);
+					lines.insert(curSelected + 1, copy);
+					unsavedProgress = true;
+					changeText(1);
+				}
+				else if(FlxG.keys.justPressed.LEFT || FlxG.keys.justPressed.RIGHT) {
+					var target:Int = curSelected + (FlxG.keys.justPressed.RIGHT ? 1 : -1);
+					if(target >= 0 && target < lines.length) {
+						var moved:DialogueLine = lines[curSelected];
+						lines[curSelected] = lines[target];
+						lines[target] = moved;
+						curSelected = target;
+						unsavedProgress = true;
+						changeText();
+					}
+				}
+				else if(FlxG.keys.justPressed.Z && removedLines.length > 0) {
+					var last = removedLines.pop();
+					var index:Int = Std.int(Math.min(last.index, lines.length));
+					lines.insert(index, last.line);
+					curSelected = index;
+					unsavedProgress = true;
+					changeText();
+				}
+				super.update(elapsed);
+				return;
+			}
 			if(FlxG.keys.justPressed.SPACE) {
 				reloadText(false);
 			}
@@ -334,6 +398,7 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 					if(character.dialogueAnimations.exists(animToPlay)) {
 						character.playAnim(animToPlay, daText.finishedText);
 						dialogueFile.dialogue[curSelected].expression = animToPlay;
+						unsavedProgress = true;
 					}
 					animText.text = 'Animation: ' + animToPlay + ' (' + (curAnim + 1) +' / ' + character.jsonFile.animations.length + ') - Press W or S to scroll';
 				}
@@ -343,7 +408,9 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 			}
 
 			if(FlxG.keys.justPressed.O) {
-				dialogueFile.dialogue.remove(dialogueFile.dialogue[curSelected]);
+				removedLines.push({index: curSelected, line: dialogueFile.dialogue[curSelected]});
+				dialogueFile.dialogue.splice(curSelected, 1);
+				unsavedProgress = true;
 				if(dialogueFile.dialogue.length < 1) //You deleted everything, dumbo!
 				{
 					dialogueFile.dialogue = [
@@ -353,6 +420,7 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 				changeText();
 			} else if(FlxG.keys.justPressed.P) {
 				dialogueFile.dialogue.insert(curSelected + 1, copyDefaultLine());
+				unsavedProgress = true;
 				changeText(1);
 			}
 		}
@@ -403,6 +471,15 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 		selectedText.text = 'Line: (' + (curSelected + 1) + ' / ' + dialogueFile.dialogue.length + ') - Press A or D to scroll';
 	}
 
+	function openPortraitEditor() {
+		keptFile = dialogueFile;
+		keptLine = curSelected;
+		keptUnsaved = unsavedProgress;
+		keptName = fileName;
+		transitioning = true;
+		MusicBeatState.switchState(new DialogueCharacterEditorState(characterInputText.text));
+	}
+
 	function characterAnimSpeed() {
 		if(character.animation.curAnim != null) {
 			var speed:Float = speedStepper.value;
@@ -443,6 +520,10 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 					var cutName:String = _file.name.substr(0, _file.name.length - 5);
 					trace("Successfully loaded file: " + cutName);
 					dialogueFile = loadedDialog;
+					fileName = _file.name;
+					curSelected = 0;
+					removedLines = [];
+					unsavedProgress = false;
 					changeText();
 					_file = null;
 					return;
@@ -487,7 +568,7 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 			_file.addEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
 			_file.addEventListener(Event.CANCEL, onSaveCancel);
 			_file.addEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-			_file.save(data, "dialogue.json");
+			_file.save(data, fileName);
 		}
 	}
 
@@ -498,6 +579,7 @@ class DialogueEditorState extends MusicBeatState implements PsychUIEventHandler.
 		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
 		_file = null;
 		FlxG.log.notice("Successfully saved file.");
+		unsavedProgress = false;
 	}
 
 	/**

@@ -24,6 +24,7 @@ class DialogueCharacterEditorState extends MusicBeatState implements PsychUIEven
 	\nQ/E - Zoom out/in
 	\nR - Reset Camera
 	\nH - Toggle Speech Bubble
+	\nF2/ESC - Back to Dialogue
 	\nSpace - Reset text';
 
 	private static var TIP_TEXT_OFFSET:String =
@@ -53,6 +54,14 @@ class DialogueCharacterEditorState extends MusicBeatState implements PsychUIEven
 	var curAnim:Int = 0;
 	var unsavedProgress:Bool = false;
 
+	var portraitName:String = null; // preenchido quando aberto pelo Dialogue Editor
+
+	public function new(?portraitName:String)
+	{
+		super();
+		this.portraitName = portraitName;
+	}
+
 	override function create() {
 		persistentUpdate = persistentDraw = true;
 		camGame = initPsychCamera();
@@ -68,7 +77,7 @@ class DialogueCharacterEditorState extends MusicBeatState implements PsychUIEven
 		add(mainGroup);
 		add(hudGroup);
 
-		character = new DialogueCharacter();
+		character = new DialogueCharacter(0, 0, portraitName);
 		character.scrollFactor.set();
 		mainGroup.add(character);
 		
@@ -599,7 +608,12 @@ class DialogueCharacterEditorState extends MusicBeatState implements PsychUIEven
 				}
 			}
 
-			if(FlxG.keys.justPressed.ESCAPE) {
+			if(portraitName != null && (FlxG.keys.justPressed.ESCAPE || FlxG.keys.justPressed.F2)) {
+				var goBack = function() MusicBeatState.switchState(new DialogueEditorState());
+				if(!unsavedProgress) goBack();
+				else openSubState(new states.editors.content.Prompt.Prompt('Portrait not saved,\ngo back to the dialogue?', goBack));
+			}
+			else if(FlxG.keys.justPressed.ESCAPE) {
 				if(!unsavedProgress)
 				{
 					MusicBeatState.switchState(new states.editors.MasterEditorMenu());

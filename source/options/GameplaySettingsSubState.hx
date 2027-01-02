@@ -32,6 +32,12 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 		
+		var option:Option = new Option('Mod Ratings',
+			"Se marcado, mods podem usar Epic e outras avaliações próprias.\nDesliga o anti-script: scripts podem alterar sua precisão.",
+			'modRatings',
+			BOOL);
+		addOption(option);
+
 		var option:Option = new Option('Auto Pause',
 			"If checked, the game automatically pauses if the screen isn't on focus.",
 			'autoPause',

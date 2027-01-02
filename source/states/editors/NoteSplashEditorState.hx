@@ -12,6 +12,8 @@ import openfl.events.IOErrorEvent;
 import openfl.net.FileReference;
 import haxe.Json;
 
+import states.editors.content.Prompt;
+
 @:access(objects.NoteSplash)
 class NoteSplashEditorState extends MusicBeatState
 {
@@ -25,6 +27,11 @@ class NoteSplashEditorState extends MusicBeatState
 
     static var imageSkin:String = null;
     var splash:NoteSplash;
+    var savedData:String = '';
+    var autoPreview:Bool = false;
+    var previewTime:Float = 0;
+    var allowRGBCheck:PsychUICheckBox;
+    var allowPixelCheck:PsychUICheckBox;
 
     var UI:PsychUIBox;
     var properUI:PsychUIBox;
@@ -117,6 +124,16 @@ class NoteSplashEditorState extends MusicBeatState
         curText.x += 5;
         add(curText);
 
+        var guide:FlxText = new FlxText(10, 20, 380,
+            "O que faz: configura o efeito que aparece na seta ao acertar a nota.\n\n"
+            + "1. Escolha a imagem e clique Reload Image\n"
+            + "2. De um nome, prefixo e seta (Note Data)\n"
+            + "3. Clique Add e ajuste com as setas do teclado\n"
+            + "4. CTRL+S salva\n\n"
+            + "1-4: testar cada seta\nTAB: proxima animacao\nL: repetir sozinho", 16);
+        add(guide);
+        savedData = Json.stringify(config);
+
         super.create();
     }
 
@@ -170,8 +187,7 @@ class NoteSplashEditorState extends MusicBeatState
                     curAnim = name;
                     minFps.value = i.fps[0];
                     maxFps.value = i.fps[1];
-                    if (i.indices != null && i.indices.length > 0)
-                        indices_input.text = i.indices.toString().substring(1, i.indices.toString().length - 2);
+                    indices_input.text = (i.indices != null && i.indices.length > 0) ? i.indices.join(',') : '';
 
                     playStrumAnim(curAnim, i.noteData);
                 }
@@ -211,16 +227,21 @@ class NoteSplashEditorState extends MusicBeatState
             numericStepperData.value = 0;
             minFps.value = 22;
             maxFps.value = 26;
+            scaleNumericStepper.value = config.scale;
+            allowRGBCheck.checked = config.allowRGB == true;
+            allowPixelCheck.checked = config.allowPixel == true;
             setAnimDropDown();
             parseRGB();
             changeShader.selectedLabel = "Red";
             changeShader.onSelect(0, "Red");
+            config.scale = scaleNumericStepper.value;
+            savedData = Json.stringify(config);
         }
 
         addButton = new PsychUIButton(20, 185, "Add/Update", function()
         {       
             var indices:Array<Int> = [];
-            if (indices_input.text.split(',').length > 1)
+            if (indices_input.text.trim().length > 0)
             {
                 for (i in indices_input.text.split(','))
                 {
@@ -311,10 +332,15 @@ class NoteSplashEditorState extends MusicBeatState
             numericStepperData.value = 0;
             minFps.value = 22;
             maxFps.value = 26;
+            scaleNumericStepper.value = config.scale;
+            allowRGBCheck.checked = config.allowRGB == true;
+            allowPixelCheck.checked = config.allowPixel == true;
             setAnimDropDown();
             parseRGB();
             changeShader.selectedLabel = "Red";
             changeShader.onSelect(0, "Red");
+            config.scale = scaleNumericStepper.value;
+            savedData = Json.stringify(config);
         }
     }
 
@@ -351,7 +377,7 @@ class NoteSplashEditorState extends MusicBeatState
         var loadButton:PsychUIButton = new PsychUIButton(180, 155, "Convert TXT", loadTxt);
         ui.add(loadButton);
 
-        var allowRGBCheck:PsychUICheckBox = new PsychUICheckBox(20, 105, "", 1);
+        allowRGBCheck = new PsychUICheckBox(20, 105, "", 1);
         function check()
         {
             if (config != null)
@@ -367,7 +393,7 @@ class NoteSplashEditorState extends MusicBeatState
 
         ui.add(allowRGBCheck);
 
-        var allowPixelCheck:PsychUICheckBox = new PsychUICheckBox(allowRGBCheck.x + 110, allowRGBCheck.y, "", 1);
+        allowPixelCheck = new PsychUICheckBox(allowRGBCheck.x + 110, allowRGBCheck.y, "", 1);
         function check()
         {
             if (config != null)
@@ -590,8 +616,39 @@ class NoteSplashEditorState extends MusicBeatState
 
         if (!blockInput)
         {
+            if (FlxG.keys.pressed.CONTROL && FlxG.keys.justPressed.S) saveSplash();
+            var number:Int = FlxG.keys.justPressed.ONE ? 0 : FlxG.keys.justPressed.TWO ? 1
+                : FlxG.keys.justPressed.THREE ? 2 : FlxG.keys.justPressed.FOUR ? 3 : -1;
+            if (number >= 0) spawnOnStrum(strums.members[number]);
+
+            if (FlxG.keys.justPressed.TAB)
+            {
+                var names:Array<String> = [for (name in config.animations.keys()) name];
+                names.sort(Reflect.compare);
+                if (names.length > 0)
+                {
+                    curAnim = names[(names.indexOf(curAnim) + 1) % names.length];
+                    animDropDown.selectedLabel = curAnim;
+                    animDropDown.onSelect(names.indexOf(curAnim), curAnim);
+                }
+            }
+
+            if (FlxG.keys.justPressed.L) autoPreview = !autoPreview;
+            if (autoPreview && config.animations.exists(curAnim))
+            {
+                previewTime += elapsed;
+                if (previewTime >= 0.6)
+                {
+                    previewTime = 0;
+                    playStrumAnim(curAnim, config.animations.get(curAnim).noteData);
+                }
+            }
+
             if (controls.BACK)
-                MusicBeatState.switchState(new MasterEditorMenu());
+            {
+                if (Json.stringify(config) == savedData) MusicBeatState.switchState(new MasterEditorMenu());
+                else openSubState(new ExitConfirmationPrompt());
+            }
             if (FlxG.keys.justPressed.F1)
                 openSubState(new NoteSplashEditorHelpSubState());
         }
@@ -609,15 +666,10 @@ class NoteSplashEditorState extends MusicBeatState
                     }
                     else
                     {
-                        strum.playAnim('confirm', true);
+                        
                         //strum.holdTimer = Math.POSITIVE_INFINITY;
 
-                        var splash:NoteSplash = new NoteSplash(0, 0, imageSkin);
-                        splash.inEditor = true;
-                        splash.config = config;
-                        splash.babyArrow = strum;
-                        splash.spawnSplashNote(0, 0, strum.ID % 4);
-                        splashes.add(splash);
+                        spawnOnStrum(strum);
                     }
                 }
                 else strum.playAnim('static');
@@ -628,6 +680,17 @@ class NoteSplashEditorState extends MusicBeatState
             for (strum in strums)
                 strum.playAnim('static');
         }
+    }
+
+    function spawnOnStrum(strum:StrumNote)
+    {
+        strum.playAnim('confirm', true);
+        var splash:NoteSplash = new NoteSplash(0, 0, imageSkin);
+        splash.inEditor = true;
+        splash.config = config;
+        splash.babyArrow = strum;
+        splash.spawnSplashNote(0, 0, strum.ID % 4);
+        splashes.add(splash);
     }
 
     function playStrumAnim(?name:String, noteData:Int)
@@ -743,6 +806,7 @@ class NoteSplashEditorState extends MusicBeatState
         _file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
         _file = null;
         FlxG.log.notice("Successfully saved file.");
+        savedData = Json.stringify(config);
     }
 
     /**
@@ -778,7 +842,7 @@ class NoteSplashEditorState extends MusicBeatState
             _file.addEventListener(Event.COMPLETE, onSaveComplete);
             _file.addEventListener(Event.CANCEL, onSaveCancel);
             _file.addEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-            _file.save(data, imageSkin + ".json");
+            _file.save(data, imageSkin.split('/').pop() + ".json");
         }
     }
 
