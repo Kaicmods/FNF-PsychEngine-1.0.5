@@ -50,7 +50,9 @@ class MenuLabel extends FlxTypedGroup<FlxSprite>
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
-		time += elapsed;
+		// só aparece com o mouse em cima; ao sair, o tempo zera e a animação repete
+		visible = selected;
+		time = selected ? time + elapsed : 0;
 		for (i => letter in members)
 		{
 			// cada letra pula para o lugar, uma depois da outra

@@ -44,6 +44,7 @@ class FreeplayLibrary
 		var result:Array<SongMetadata> = switch(filter)
 		{
 			case 'ALL': songs.copy();
+			case 'AZ' | 'SCORE': songs.copy(); // ordenados mais abaixo
 			case 'FAVORITES': [for (song in songs) if(isFavorite(song)) song];
 			case 'RECENT':
 				var found:Array<SongMetadata> = [];
@@ -63,6 +64,7 @@ class FreeplayLibrary
 			result = songs.copy();
 		}
 
+		sort = filter == 'AZ' ? 1 : filter == 'SCORE' ? 2 : 0;
 		if(filter != 'RECENT')
 		{
 			if(sort == 1)
@@ -83,13 +85,27 @@ class FreeplayLibrary
 		return result;
 	}
 
-	public static function nextFilter()
+	// dir: 1 = próximo (E), -1 = anterior (Q)
+	public static function nextFilter(dir:Int = 1)
 	{
-		var options:Array<String> = ['ALL', 'FAVORITES', 'RECENT'].concat(mods);
-		filter = options[(options.indexOf(filter) + 1) % options.length];
-		// pula filtros vazios
-		if(filter == 'FAVORITES' && ClientPrefs.data.favorites.length == 0) filter = 'RECENT';
-		if(filter == 'RECENT' && ClientPrefs.data.recent.length == 0) filter = mods.length > 0 ? mods[0] : 'ALL';
+		var options:Array<String> = ['ALL', 'AZ', 'FAVORITES', 'RECENT', 'SCORE'].concat(mods);
+		if(ClientPrefs.data.favorites.length == 0) options.remove('FAVORITES');
+		if(ClientPrefs.data.recent.length == 0) options.remove('RECENT');
+		var index:Int = options.indexOf(filter);
+		filter = options[(index + dir + options.length) % options.length];
+	}
+
+	public static function filterName():String
+	{
+		return switch(filter)
+		{
+			case 'ALL': 'TODAS';
+			case 'AZ': 'ORDEM ALFABÉTICA';
+			case 'FAVORITES': 'FAVORITAS';
+			case 'RECENT': 'RECENTES';
+			case 'SCORE': 'MAIOR PONTUAÇÃO';
+			default: 'MOD: ' + filter;
+		}
 	}
 
 	// duração aproximada (última nota do chart) e BPM

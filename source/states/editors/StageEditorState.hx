@@ -107,7 +107,12 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		editorUI();
 		
 		add(camFollow);
+		grid = new FlxBackdrop(FlxGridOverlay.createGrid(50, 50, 100, 100, true, 0x22FFFFFF, 0x00000000));
+		grid.visible = false;
+		add(grid);
 		updateSpriteList();
+		buildTools();
+		buildCams();
 
 		addHelpScreen();
 		FlxG.mouse.visible = true;
@@ -135,15 +140,19 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		var btn = 'F2';
 		#end
 
-		var str:Array<String> = ["E/Q - Camera Zoom In/Out",
-			"J/K/L/I - Move Camera",
-			"R - Reset Camera Zoom",
-			"Arrow Keys/Mouse & Right Click - Move Object",
-			"",
-			'$btn - Toggle HUD',
-			"F12 - Toggle Selection Rectangle",
-			"Hold Shift - Move Objects and Camera 4x faster",
-			"Hold Control - Move Objects pixel-by-pixel and Camera 4x slower"
+		var str:Array<String> = ["E/Q ou roda do mouse - Zoom",
+			"J/K/L/I ou botão do meio - Mover a câmera, R - Resetar zoom",
+			"Setas, arrastar ou botão direito - Mover objeto (Alt: grade de 10)",
+			"Shift - 4x mais rápido, Ctrl - Precisão",
+			"Ctrl+Z/Y - Desfazer/Refazer, Ctrl+S - Salvar",
+			"Ctrl+C/V - Copiar/Colar posição, Ctrl+D - Duplicar",
+			"Vírgula/Ponto - Girar, N/M - Escala",
+			"[ ] - Transparência, X/Y - Espelhar",
+			"PageUp/Down - Camada, B - Bloquear, V - Esconder",
+			"F - Focar objeto, G - Grade, T - Ferramentas",
+			"Shift+Clique - Marcar grupo",
+			"H - Quadrados das câmeras (arraste), 1/2/3 - BF/Dad/GF",
+			'$btn - Esconder painéis, F12 - Contorno da seleção'
 		];
 
 		helpBg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
@@ -208,7 +217,448 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 	var dragMouseY:Float = 0;
 	var dragStartX:Float = 0;
 	var dragStartY:Float = 0;
-	var undoStack:Array<{spr:StageEditorMetaSprite, x:Float, y:Float}> = [];
+	var history:Array<String> = [];
+	var future:Array<String> = [];
+	var lastState:String = null;
+	var historyTime:Float = 0;
+	var locked:Array<StageEditorMetaSprite> = [];
+	var posClipboard:Array<Float> = null;
+	var grid:FlxBackdrop;
+
+	var toolBox:PsychUIBox;
+	var marked:Array<StageEditorMetaSprite> = [];
+	var gameFrame:FlxSprite;
+	var night:FlxSprite;
+	var dancing:Bool = false;
+	var bpm:Float = 120;
+	var beatTime:Float = 0;
+	var touring:Bool = false;
+	var tourTime:Float = 0;
+	var tourBase:Float = 0;
+	var autoBackup:Bool = false;
+	var backupTime:Float = 0;
+
+	function isChar(m:StageEditorMetaSprite) return StageData.reservedNames.contains(m.type);
+	function usable(m:StageEditorMetaSprite) return stageSprites.contains(m) && !locked.contains(m);
+
+	function place(m:StageEditorMetaSprite, x:Float, y:Float)
+	{
+		m.x = Math.round(x);
+		m.y = Math.round(y);
+		var pos:Array<Dynamic> = switch(m.type)
+		{
+			case 'boyfriend': stageJson.boyfriend;
+			case 'gf': stageJson.girlfriend;
+			case 'dad': stageJson.opponent;
+			default: null;
+		}
+		if(pos != null)
+		{
+			var char:Character = cast m.sprite;
+			pos[0] = m.x - char.positionArray[0];
+			pos[1] = m.y - char.positionArray[1];
+		}
+		unsavedProgress = true;
+	}
+
+	function reorder(m:StageEditorMetaSprite, index:Int)
+	{
+		stageSprites.remove(m);
+		stageSprites.insert(index, m);
+		updateSpriteListRadio(); // updateSpriteList() would reload and discard edits
+		selectMeta(m);
+		unsavedProgress = true;
+	}
+
+	function act(f:StageEditorMetaSprite->Void, chars:Bool = false):Void->Void
+		return function()
+		{
+			var m = currentMeta();
+			if(m == null || locked.contains(m) || (!chars && isChar(m))) return showOutput('Selecione um objeto válido', true);
+			
+			f(m);
+			updateSelectedUI();
+		};
+
+	function each(f:StageEditorMetaSprite->Void)
+		for (m in marked) if(usable(m)) { f(m); }
+
+	function toggleMark(m:StageEditorMetaSprite)
+	{
+		if(!marked.remove(m)) marked.push(m);
+		showOutput('Marcados: ${marked.length}');
+	}
+
+	function focusCam(target:String)
+	{
+		var p = focusOnTarget(target);
+		FlxG.camera.target = null;
+		FlxG.camera.zoom = stageJson.defaultZoom;
+		FlxG.camera.scroll.set(p.x - FlxG.width/2, p.y - FlxG.height/2);
+	}
+
+	function jsonText():String
+	{
+		saveObjectsToJson();
+		return haxe.Json.stringify(stageJson, '\t');
+	}
+
+	function backup()
+	{
+		#if sys
+		try
+		{
+			sys.io.File.saveContent('backup_$lastLoadedStage.json', jsonText());
+			showOutput('Backup salvo');
+		}
+		catch(e:Dynamic) showOutput('Falha no backup: $e', true);
+		#else
+		showOutput('Backup indisponível aqui', true);
+		#end
+	}
+
+	function addTools(tab:String, list:Array<{n:String, f:Void->Void}>)
+	{
+		var menu = toolBox.getTab(tab).menu;
+		for (i => b in list)
+			menu.add(new PsychUIButton(10 + (i % 3) * 90, 10 + Std.int(i / 3) * 28, b.n, b.f, 80));
+	}
+
+	function buildTools()
+	{
+		night = new FlxSprite().makeGraphic(1, 1, 0xFF101048);
+		night.scale.set(FlxG.width * 12, FlxG.height * 12);
+		night.screenCenter();
+		night.scrollFactor.set();
+		night.alpha = 0.45;
+		night.visible = false;
+		add(night);
+
+		// moldura da tela do jogo + regra dos terços
+		var w = FlxG.width, h = FlxG.height;
+		var bmp = new openfl.display.BitmapData(w, h, true, 0xFFFFFF00);
+		bmp.fillRect(new openfl.geom.Rectangle(4, 4, w - 8, h - 8), 0);
+		for (i in 1...3)
+		{
+			bmp.fillRect(new openfl.geom.Rectangle(w * i / 3, 0, 1, h), 0x88FFFFFF);
+			bmp.fillRect(new openfl.geom.Rectangle(0, h * i / 3, w, 1), 0x88FFFFFF);
+		}
+		gameFrame = new FlxSprite().loadGraphic(bmp);
+		gameFrame.cameras = [camHUD];
+		gameFrame.visible = false;
+		add(gameFrame);
+
+		toolBox = new PsychUIBox(25, FlxG.height - 200, 290, 160, ['Objeto', 'Grupo', 'Vista', 'Arquivo', 'Câmera']);
+		toolBox.cameras = [camHUD];
+		add(toolBox);
+
+		addTools('Objeto', [
+			{n: 'Centrar X', f: act(m -> place(m, centerX(m), m.y), true)},
+			{n: 'Centrar Y', f: act(m -> place(m, m.x, centerY(m)), true)},
+			{n: 'Cobrir tela', f: act(m -> {
+				var k = Math.max(FlxG.width / stageJson.defaultZoom / m.sprite.width, FlxG.height / stageJson.defaultZoom / m.sprite.height);
+				m.setScale(m.scale[0] * k, m.scale[1] * k);
+				place(m, centerX(m), centerY(m));
+			})},
+			{n: 'Resetar', f: act(m -> { m.setScale(1, 1); m.angle = 0; m.alpha = 1; m.flipX = m.flipY = false; })},
+			{n: 'Cópia espelho', f: act(m -> {
+				duplicateSelected();
+				var c = currentMeta();
+				c.flipX = !m.flipX;
+				place(c, m.x + m.sprite.width, m.y);
+			})},
+			{n: 'Repetir x3', f: act(m -> for (i in 1...4) { duplicateSelected(); place(currentMeta(), m.x + m.sprite.width * i, m.y); })},
+			{n: 'Pra frente', f: act(m -> reorder(m, stageSprites.length - 1), true)},
+			{n: 'Pro fundo', f: act(m -> reorder(m, 0), true)},
+			{n: 'Suavização', f: act(m -> { m.antialiasing = !m.antialiasing; unsavedProgress = true; })},
+			{n: 'Parallax +', f: act(m -> { m.setScrollFactor(m.scroll[0] + 0.05, m.scroll[1] + 0.05); unsavedProgress = true; })},
+			{n: 'Parallax -', f: act(m -> { m.setScrollFactor(m.scroll[0] - 0.05, m.scroll[1] - 0.05); unsavedProgress = true; })}
+		]);
+
+		addTools('Grupo', [
+			{n: 'Marcar', f: () -> if(currentMeta() != null) toggleMark(currentMeta())},
+			{n: 'Marcar tudo', f: () -> { marked = stageSprites.copy(); showOutput('Marcados: ${marked.length}'); }},
+			{n: 'Limpar', f: () -> marked = []},
+			{n: 'Alinhar X', f: act(m -> each(o -> place(o, m.x, o.y)), true)},
+			{n: 'Alinhar base', f: act(m -> each(o -> place(o, o.x, m.y + m.sprite.height - o.sprite.height)), true)},
+			{n: 'Distribuir X', f: () -> {
+				var list = marked.filter(usable);
+				if(list.length < 3) return showOutput('Marque 3 ou mais', true);
+				list.sort((a, b) -> Std.int(a.x - b.x));
+				var first = list[0].x;
+				var gap = (list[list.length - 1].x - first) / (list.length - 1);
+				for (i => m in list) { place(m, first + gap * i, m.y); }
+			}},
+			{n: 'Solo', f: act(m -> for (o in stageSprites) o.visible = (o == m), true)},
+			{n: 'Mostrar tudo', f: () -> { for (o in stageSprites) o.visible = true; gf.visible = !stageJson.hide_girlfriend; }},
+			{n: 'Liberar tudo', f: () -> locked = []}
+		]);
+
+		addTools('Vista', [
+			{n: 'Câm. Dad', f: () -> focusCam('dad')},
+			{n: 'Câm. GF', f: () -> focusCam('gf')},
+			{n: 'Câm. BF', f: () -> focusCam('boyfriend')},
+			{n: 'Moldura', f: () -> gameFrame.visible = !gameFrame.visible},
+			{n: 'Filtro noite', f: () -> night.visible = !night.visible},
+			{n: 'Passeio', f: () -> { touring = !touring; if(touring) { tourTime = 0; tourBase = FlxG.camera.scroll.x; FlxG.camera.target = null; } else FlxG.camera.scroll.x = tourBase; }},
+			{n: 'Dançar', f: () -> dancing = !dancing},
+			{n: 'BPM -10', f: () -> { bpm = Math.max(40, bpm - 10); showOutput('BPM $bpm'); }},
+			{n: 'BPM +10', f: () -> { bpm = Math.min(300, bpm + 10); showOutput('BPM $bpm'); }}
+		]);
+
+		addTools('Arquivo', [
+			{n: 'Salvar', f: () -> saveData()},
+			{n: 'Copiar JSON', f: () -> { lime.system.Clipboard.text = jsonText(); showOutput('JSON copiado'); }},
+			{n: 'Backup', f: () -> backup()},
+			{n: 'Auto backup', f: () -> { autoBackup = !autoBackup; backupTime = 0; showOutput(autoBackup ? 'Backup a cada 60 s' : 'Auto backup desligado'); }}
+		]);
+	}
+
+	var camBoxes:Array<FlxSprite> = [];
+	var camAreas:Array<FlxSprite> = [];
+	var camLabels:Array<FlxText> = [];
+	var showCams:Bool = true;
+	var showAreas:Bool = false;
+	var camAlpha:Float = 0.5;
+	var camDrag:Int = -1;
+	var camGrabX:Float = 0;
+	var camGrabY:Float = 0;
+
+	// 0 = BF, 1 = Dad, 2 = GF
+	function camOffset(i:Int):Array<Float>
+	{
+		var off = switch(i) { case 0: stageJson.camera_boyfriend; case 1: stageJson.camera_opponent; default: stageJson.camera_girlfriend; }
+		if(off == null || off.length < 2)
+		{
+			off = [0, 0];
+			switch(i) { case 0: stageJson.camera_boyfriend = off; case 1: stageJson.camera_opponent = off; default: stageJson.camera_girlfriend = off; }
+		}
+		return off;
+	}
+
+	function syncCamSteppers()
+	{
+		var b = camOffset(0), d = camOffset(1), g = camOffset(2);
+		camBfStepperX.value = b[0];
+		camBfStepperY.value = b[1];
+		camDadStepperX.value = d[0];
+		camDadStepperY.value = d[1];
+		camGfStepperX.value = g[0];
+		camGfStepperY.value = g[1];
+	}
+
+	function fadeCams(amount:Float)
+	{
+		camAlpha = FlxMath.bound(camAlpha + amount, 0.1, 1);
+		FlxG.save.data.stageCamAlpha = camAlpha;
+		FlxG.save.flush();
+		showOutput('Opacidade: ${Math.round(camAlpha * 100)}%');
+	}
+
+	// sprites só do editor: não entram no JSON do stage
+	function buildCams()
+	{
+		if(FlxG.save.data.stageCamAlpha != null) camAlpha = FlxG.save.data.stageCamAlpha;
+		for (i in 0...3)
+		{
+			var area = new FlxSprite().makeGraphic(1, 1, FlxColor.RED);
+			camAreas.push(area);
+			add(area);
+		}
+		for (name in ['BF', 'DAD', 'GF'])
+		{
+			var box = new FlxSprite().makeGraphic(1, 1, FlxColor.RED);
+			camBoxes.push(box);
+			add(box);
+			var label = new FlxText(0, 0, 80, name, 14);
+			label.setFormat(null, 14, FlxColor.WHITE, CENTER, OUTLINE_FAST, FlxColor.BLACK);
+			camLabels.push(label);
+			add(label);
+		}
+
+		addTools('Câmera', [
+			{n: 'Mostrar', f: () -> showCams = !showCams},
+			{n: 'Opac. -', f: () -> fadeCams(-0.1)},
+			{n: 'Opac. +', f: () -> fadeCams(0.1)},
+			{n: 'Área', f: () -> showAreas = !showAreas}
+		]);
+	}
+
+	function overAnyUI():Bool
+		return overTools() || (UI_box.visible && (FlxG.mouse.overlaps(UI_box, camHUD)
+			|| FlxG.mouse.overlaps(UI_stagebox, camHUD) || FlxG.mouse.overlaps(spriteList_box, camHUD)));
+
+	function updateCams()
+	{
+		if(PsychUIInputText.focusOn == null && FlxG.keys.justPressed.H) showCams = !showCams;
+
+		var zoom = FlxG.camera.zoom;
+		var mouse = FlxG.mouse.getWorldPosition(camGame);
+		var click = FlxG.mouse.justPressed && !helpBg.visible && !createPopup.visible && !overAnyUI();
+		var i = 3;
+		while(--i >= 0)
+		{
+			var on = showCams && UI_box.visible && (i != 2 || gf.visible);
+			var point = focusOnTarget(['boyfriend', 'dad', 'gf'][i]);
+			var px = point.x, py = point.y;
+
+			var box = camBoxes[i];
+			box.scale.set(44 / zoom, 44 / zoom);
+			box.updateHitbox();
+			box.setPosition(px - box.width / 2, py - box.height / 2);
+			box.alpha = camAlpha;
+			box.visible = on;
+
+			if(click && camDrag < 0 && on && box.overlapsPoint(mouse))
+			{
+				var off = camOffset(i);
+				camDrag = i;
+				camGrabX = off[0] - mouse.x;
+				camGrabY = off[1] - mouse.y;
+			}
+
+			// área que o jogo mostra quando a câmera está neste personagem
+			var area = camAreas[i];
+			area.scale.set(FlxG.width / stageJson.defaultZoom, FlxG.height / stageJson.defaultZoom);
+			area.updateHitbox();
+			area.setPosition(px - area.width / 2, py - area.height / 2);
+			area.alpha = camAlpha * 0.3;
+			area.visible = on && (showAreas || camDrag == i);
+
+			var label = camLabels[i];
+			label.scale.set(1 / zoom, 1 / zoom);
+			label.setPosition(px - label.width / 2, py - label.height / 2);
+			label.visible = on;
+		}
+
+		if(camDrag >= 0)
+		{
+			if(FlxG.mouse.pressed)
+			{
+				var off = camOffset(camDrag);
+				var nx = Math.round(camGrabX + mouse.x), ny = Math.round(camGrabY + mouse.y);
+				if(off[0] != nx || off[1] != ny)
+				{
+					off[0] = nx;
+					off[1] = ny;
+					unsavedProgress = true;
+					syncCamSteppers();
+					posTxt.text = 'Câm. X: $nx\nY: $ny';
+				}
+			}
+			else
+			{
+				camDrag = -1;
+				_updateCamera();
+			}
+		}
+		mouse.put();
+	}
+
+	function overTools():Bool
+		return toolBox.visible && FlxG.mouse.overlaps(toolBox, camHUD);
+
+	function tick(elapsed:Float)
+	{
+		updateCams();
+		if(PsychUIInputText.focusOn == null)
+		{
+			if(FlxG.keys.justPressed.ONE) focusCam('boyfriend');
+			if(FlxG.keys.justPressed.TWO) focusCam('dad');
+			if(FlxG.keys.justPressed.THREE) focusCam('gf');
+		}
+		historyTime += elapsed;
+		if(historyTime >= 0.3 && dragging == null && camDrag < 0 && !FlxG.mouse.pressed && !FlxG.mouse.pressedRight)
+		{
+			historyTime = 0;
+			commit();
+		}
+		if(PsychUIInputText.focusOn == null && FlxG.keys.justPressed.T) toolBox.visible = toolBox.active = !toolBox.visible;
+		var k = FlxG.camera.zoom / stageJson.defaultZoom;
+		gameFrame.scale.set(k, k);
+		if(touring)
+		{
+			tourTime += elapsed;
+			FlxG.camera.scroll.x = tourBase + Math.sin(tourTime) * 300;
+		}
+		if(dancing && (beatTime += elapsed) >= 60 / bpm)
+		{
+			beatTime = 0;
+			gf.dance();
+			dad.dance();
+			boyfriend.dance();
+			for (m in stageSprites)
+				if(!isChar(m) && m.firstAnimation != null && m.sprite.animation.getByName(m.firstAnimation) != null)
+					m.sprite.animation.play(m.firstAnimation, true);
+		}
+		if(autoBackup && (backupTime += elapsed) >= 60)
+		{
+			backupTime = 0;
+			backup();
+		}
+	}
+
+	function commit()
+	{
+		saveObjectsToJson();
+		var now = haxe.Json.stringify(stageJson);
+		if(now == lastState) return;
+		if(lastState != null)
+		{
+			history.push(lastState);
+			if(history.length > 100) history.shift();
+			future = [];
+			unsavedProgress = true;
+		}
+		lastState = now;
+	}
+
+	function travel(redo:Bool)
+	{
+		commit();
+		var from = redo ? future : history;
+		if(from.length == 0) return showOutput(redo ? 'Nada para refazer' : 'Nada para desfazer', true);
+		(redo ? history : future).push(lastState);
+		lastState = from.pop();
+
+		var selected = stageSprites.indexOf(currentMeta());
+		var lockedIds = [for (m in locked) stageSprites.indexOf(m)];
+		var markedIds = [for (m in marked) stageSprites.indexOf(m)];
+		var hiddenIds = [for (i => m in stageSprites) if(!m.visible) i];
+		var zoom = FlxG.camera.zoom;
+
+		stageJson = cast haxe.Json.parse(lastState);
+		dragging = null;
+		updateSpriteList();
+		repositionGirlfriend();
+		repositionDad();
+		repositionBoyfriend();
+		updateStageDataUI();
+		FlxG.camera.zoom = zoom;
+		saveObjectsToJson();
+		lastState = haxe.Json.stringify(stageJson); // evita falso "mudou" após recarregar
+
+		var count = stageSprites.length;
+		locked = [for (i in lockedIds) if(i >= 0 && i < count) stageSprites[i]];
+		marked = [for (i in markedIds) if(i >= 0 && i < count) stageSprites[i]];
+		for (i in hiddenIds) if(i < count) stageSprites[i].visible = false;
+		if(selected >= 0 && selected < count) selectMeta(stageSprites[selected]);
+		unsavedProgress = true;
+		showOutput(redo ? 'Refeito' : 'Desfeito');
+	}
+
+	function centerX(m:StageEditorMetaSprite):Float
+		return FlxG.camera.scroll.x * m.sprite.scrollFactor.x + (FlxG.width - m.sprite.width) / 2;
+
+	function centerY(m:StageEditorMetaSprite):Float
+		return FlxG.camera.scroll.y * m.sprite.scrollFactor.y + (FlxG.height - m.sprite.height) / 2;
+
+	function currentMeta():StageEditorMetaSprite
+	{
+		var i = spriteListRadioGroup.checked;
+		return i < 0 ? null : stageSprites[spriteListRadioGroup.labels.length - i - 1];
+	}
+
 
 	function selectMeta(meta:StageEditorMetaSprite)
 	{
@@ -891,7 +1341,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		if(stageJson.camera_opponent != null && stageJson.camera_opponent.length > 1)
 		{
 			cx = stageJson.camera_opponent[0];
-			cy = stageJson.camera_opponent[0];
+			cy = stageJson.camera_opponent[1];
 		}
 		camDadStepperX = new PsychUINumericStepper(objX, objY, 50, cx, -10000, 10000, 0);
 		camDadStepperY = new PsychUINumericStepper(objX + 80, objY, 50, cy, -10000, 10000, 0);
@@ -908,7 +1358,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		if(stageJson.camera_girlfriend != null && stageJson.camera_girlfriend.length > 1)
 		{
 			cx = stageJson.camera_girlfriend[0];
-			cy = stageJson.camera_girlfriend[0];
+			cy = stageJson.camera_girlfriend[1];
 		}
 		tab_group.add(new FlxText(objX, objY - 18, 100, 'Girlfriend:'));
 		camGfStepperX = new PsychUINumericStepper(objX, objY, 50, cx, -10000, 10000, 0);
@@ -926,7 +1376,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		if(stageJson.camera_boyfriend != null && stageJson.camera_boyfriend.length > 1)
 		{
 			cx = stageJson.camera_boyfriend[0];
-			cy = stageJson.camera_boyfriend[0];
+			cy = stageJson.camera_boyfriend[1];
 		}
 		tab_group.add(new FlxText(objX, objY - 18, 100, 'Boyfriend:'));
 		camBfStepperX = new PsychUINumericStepper(objX, objY, 50, cx, -10000, 10000, 0);
@@ -1577,6 +2027,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 
 		super.update(elapsed);
 		
+		tick(elapsed);
 		outputTime = Math.max(0, outputTime - elapsed);
 		outputTxt.alpha = outputTime;
 
@@ -1593,14 +2044,14 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			return;
 		}
 
-		if(FlxG.keys.justPressed.W)
+		if(FlxG.keys.justPressed.W && !FlxG.keys.pressed.CONTROL)
 		{
 			spriteListRadioGroup.checked = FlxMath.wrap(spriteListRadioGroup.checked - 1, 0, spriteListRadioGroup.labels.length-1);
 			trace(spriteListRadioGroup.checked);
 			checkUIOnObject();
 			updateSelectedUI();
 		}
-		else if(FlxG.keys.justPressed.S)
+		else if(FlxG.keys.justPressed.S && !FlxG.keys.pressed.CONTROL)
 		{
 			spriteListRadioGroup.checked = FlxMath.wrap(spriteListRadioGroup.checked + 1, 0, spriteListRadioGroup.labels.length-1);
 			trace(spriteListRadioGroup.checked);
@@ -1623,7 +2074,7 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 			UI_box.visible = !UI_box.visible;
 			UI_box.active = !UI_box.active;
 
-			var objs = [UI_stagebox, spriteListRadioGroup, spriteList_box];
+			var objs = [UI_stagebox, spriteListRadioGroup, spriteList_box, toolBox];
 			for (obj in objs)
 			{
 				obj.visible = UI_box.visible;
@@ -1686,13 +2137,15 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 		}
 
 		// arrastar com o botão esquerdo
-		if(FlxG.mouse.justPressed && !helpBg.visible && !createPopup.visible && UI_box.visible
+		if(FlxG.mouse.justPressed && !helpBg.visible && !createPopup.visible && UI_box.visible && camDrag < 0
 			&& !FlxG.mouse.overlaps(UI_box, camHUD) && !FlxG.mouse.overlaps(UI_stagebox, camHUD)
-			&& !FlxG.mouse.overlaps(spriteList_box, camHUD))
+			&& !FlxG.mouse.overlaps(spriteList_box, camHUD) && !overTools())
 		{
 			var clicked:StageEditorMetaSprite = spriteUnderMouse();
-			if(clicked != null && selectMeta(clicked))
+			if(clicked != null && selectMeta(clicked) && !locked.contains(clicked))
 			{
+				if(FlxG.keys.pressed.SHIFT) toggleMark(clicked);
+				
 				dragging = clicked;
 				var mouse = FlxG.mouse.getWorldPosition(camGame);
 				dragMouseX = mouse.x;
@@ -1711,39 +2164,105 @@ class StageEditorState extends MusicBeatState implements PsychUIEventHandler.Psy
 				var targetX:Float = dragStartX + mouse.x - dragMouseX;
 				var targetY:Float = dragStartY + mouse.y - dragMouseY;
 				mouse.put();
-				if(FlxG.keys.pressed.ALT) // encaixa em uma grade de 10 px
+				var step:Int = FlxG.keys.pressed.ALT ? 10 : (grid.visible ? 50 : 0);
+				if(step > 0) // encaixa na grade
 				{
-					targetX = Math.round(targetX / 10) * 10;
-					targetY = Math.round(targetY / 10) * 10;
+					targetX = Math.round(targetX / step) * step;
+					targetY = Math.round(targetY / step) * step;
 				}
 				moveX = Math.round(targetX) - dragging.x;
 				moveY = Math.round(targetY) - dragging.y;
 			}
 			else
 			{
-				if(dragging.x != dragStartX || dragging.y != dragStartY)
-				{
-					undoStack.push({spr: dragging, x: dragStartX, y: dragStartY});
-					unsavedProgress = true;
-				}
-				dragging = null;
+				if(dragging.x != dragStartX || dragging.y != dragStartY) unsavedProgress = true;
+								dragging = null;
 			}
 		}
 
+		var keys = FlxG.keys.justPressed;
+		var sel = currentMeta();
+		var free = sel != null && !locked.contains(sel);
+
+		// os outros marcados acompanham o objeto selecionado
+		if(free && marked.contains(sel) && (moveX != 0 || moveY != 0))
+			for (m in marked) if(m != sel && usable(m)) place(m, m.x + moveX, m.y + moveY);
+
 		if(FlxG.keys.pressed.CONTROL)
 		{
-			if(FlxG.keys.justPressed.D && duplicateSelected != null) duplicateSelected();
-			if(FlxG.keys.justPressed.Z && dragging == null)
+			if(keys.D && duplicateSelected != null) duplicateSelected();
+			if(keys.S) saveData();
+			if(keys.C && sel != null) { posClipboard = [sel.x, sel.y]; showOutput('Posição copiada'); }
+			if(keys.V && free && posClipboard != null)
 			{
-				var last = undoStack.pop();
-				if(last != null && selectMeta(last.spr))
+				
+				moveX = posClipboard[0] - sel.x;
+				moveY = posClipboard[1] - sel.y;
+				unsavedProgress = true;
+			}
+			if((keys.Z || keys.Y) && dragging == null && camDrag < 0)
+			{
+				travel(keys.Y);
+				return;
+			}
+		}
+		else
+		{
+			if(keys.G) { grid.visible = !grid.visible; showOutput(grid.visible ? 'Grade ligada (50 px)' : 'Grade desligada'); }
+			if(sel != null)
+			{
+				if(keys.B)
 				{
-					moveX = last.x - last.spr.x;
-					moveY = last.y - last.spr.y;
+					if(!locked.remove(sel)) locked.push(sel);
+					showOutput(locked.contains(sel) ? 'Objeto bloqueado' : 'Objeto desbloqueado');
+				}
+				if(keys.V) sel.visible = !sel.visible;
+				if(keys.F)
+				{
+					var mid = sel.sprite.getMidpoint();
+					FlxG.camera.target = null;
+					FlxG.camera.scroll.set(mid.x - FlxG.width/2, mid.y - FlxG.height/2);
+					mid.put();
+				}
+				var layer = (keys.PAGEUP ? 1 : 0) - (keys.PAGEDOWN ? 1 : 0);
+				var index = stageSprites.indexOf(sel);
+				if(layer != 0 && index + layer >= 0 && index + layer < stageSprites.length)
+				{
+					reorder(sel, index + layer);
+				}
+			}
+			if(free && !StageData.reservedNames.contains(sel.type))
+			{
+				var turn = (keys.PERIOD ? 1 : 0) - (keys.COMMA ? 1 : 0);
+				var grow = (keys.M ? 1 : 0) - (keys.N ? 1 : 0);
+				var fade = (keys.RBRACKET ? 1 : 0) - (keys.LBRACKET ? 1 : 0);
+				if(turn != 0 || grow != 0 || fade != 0 || keys.X || keys.Y)
+				{
+					
+					var factor = 1 + grow * 0.05 * shiftMult * ctrlMult;
+					sel.angle += turn * shiftMult;
+					if(grow != 0) sel.setScale(sel.scale[0] * factor, sel.scale[1] * factor);
+					sel.alpha = FlxMath.bound(sel.alpha + fade * 0.1, 0, 1);
+					if(keys.X) sel.flipX = !sel.flipX;
+					if(keys.Y) sel.flipY = !sel.flipY;
+					updateSelectedUI();
 					unsavedProgress = true;
 				}
 			}
 		}
+
+		// mouse: roda = zoom, botão do meio = mover câmera
+		var overUI = UI_box.visible && (FlxG.mouse.overlaps(UI_box, camHUD) || FlxG.mouse.overlaps(UI_stagebox, camHUD)
+			|| FlxG.mouse.overlaps(spriteList_box, camHUD) || overTools());
+		if(FlxG.mouse.wheel != 0 && !overUI)
+			FlxG.camera.zoom = FlxMath.bound(FlxG.camera.zoom * (FlxG.mouse.wheel > 0 ? 1.1 : 0.9), minZoom, maxZoom);
+		if(FlxG.mouse.pressedMiddle)
+		{
+			FlxG.camera.target = null;
+			FlxG.camera.scroll.x -= FlxG.mouse.deltaScreenX / FlxG.camera.zoom;
+			FlxG.camera.scroll.y -= FlxG.mouse.deltaScreenY / FlxG.camera.zoom;
+		}
+		if(!free) moveX = moveY = 0;
 
 		if(moveX != 0 || moveY != 0)
 		{

@@ -176,6 +176,7 @@ class FreeplayState extends MusicBeatState
 		// textos e ícones são criados só quando aparecem na tela (ver createSongItem)
 		grpIcons = new FlxTypedGroup<HealthIcon>();
 		add(grpIcons);
+		createHearts();
 		songItems = [];
 		iconArray = [];
 		_lastVisibles = [];
@@ -231,6 +232,11 @@ class FreeplayState extends MusicBeatState
 		infoText.scrollFactor.set();
 		add(infoText);
 		add(bottomText);
+
+		var filterText:FlxText = new FlxText(10, 8, 0, '< Q   ' + backend.FreeplayLibrary.filterName() + '   E >', 24);
+		filterText.setFormat(Paths.font('vcr.ttf'), 24, 0xFFFFD500, LEFT, OUTLINE, FlxColor.BLACK);
+		filterText.scrollFactor.set();
+		add(filterText);
 		
 		player = new MusicPlayer(this);
 		add(player);
@@ -551,6 +557,7 @@ class FreeplayState extends MusicBeatState
 	function playStartAnimation(onDone:Void->Void)
 	{
 		starting = true;
+		for (heart in hearts) heart.visible = false;
 		FlxG.sound.play(Paths.sound('confirmMenu'));
 		FlxG.camera.flash(0x88FFFFFF, 0.4);
 
@@ -878,9 +885,9 @@ class FreeplayState extends MusicBeatState
 		var lastDirectory:String = Mods.currentModDirectory;
 		Mods.currentModDirectory = songs[i].folder;
 
-		var songText:Alphabet = new Alphabet(90, 320, songs[i].songName, true);
+		var songText:Alphabet = new Alphabet(190, 320, songs[i].songName, true);
 		songText.targetY = i;
-		songText.scaleX = Math.min(1, 980 / songText.width);
+		songText.scaleX = Math.min(1, 880 / songText.width);
 		songText.snapToPosition();
 		songText.isMenuItem = false;
 		grpSongs.add(songText);
@@ -921,7 +928,7 @@ class FreeplayState extends MusicBeatState
 		var previous:String = Mods.currentModDirectory;
 		Mods.currentModDirectory = songs[curSelected].folder;
 		var file:String = backend.Replay.path(Paths.formatToSongPath(songs[curSelected].songName) + (isErect() ? '-erect' : ''), curDifficulty,
-			Std.int(ClientPrefs.getGameplaySetting('mania')), ClientPrefs.getGameplaySetting('opponentplay') == true);
+			(Std.int(ClientPrefs.getGameplaySetting('mania')) == 0 ? 4 : Std.int(ClientPrefs.getGameplaySetting('mania'))), ClientPrefs.getGameplaySetting('opponentplay') == true);
 		Mods.currentModDirectory = previous;
 		return file;
 	}
@@ -987,7 +994,7 @@ class FreeplayState extends MusicBeatState
 		var previous:String = Mods.currentModDirectory;
 		Mods.currentModDirectory = songs[curSelected].folder;
 		var file:String = backend.Replay.path(Paths.formatToSongPath(songs[curSelected].songName) + (isErect() ? '-erect' : ''), curDifficulty,
-			Std.int(ClientPrefs.getGameplaySetting('mania')), ClientPrefs.getGameplaySetting('opponentplay') == true);
+			(Std.int(ClientPrefs.getGameplaySetting('mania')) == 0 ? 4 : Std.int(ClientPrefs.getGameplaySetting('mania'))), ClientPrefs.getGameplaySetting('opponentplay') == true);
 		Mods.currentModDirectory = previous;
 		return backend.Replay.list(file).length > 0;
 		#else
@@ -998,7 +1005,7 @@ class FreeplayState extends MusicBeatState
 	var infoWait:Float = 0;
 	var infoPending:Bool = false;
 
-	// F: favorita, F1: filtro; devolve true se a lista for recarregar
+	// F: favorita, Q/E: filtro; devolve true se a lista for recarregar
 	function updateLibrary(elapsed:Float):Bool
 	{
 		if(infoText == null || player.playingMusic || songs.length == 0) return false;
@@ -1007,12 +1014,15 @@ class FreeplayState extends MusicBeatState
 		if(FlxG.keys.justPressed.F)
 		{
 			backend.FreeplayLibrary.toggleFavorite(song);
+			if(backend.FreeplayLibrary.isFavorite(song)) popTime = 0;
+			else breakHeart();
 			FlxG.sound.play(Paths.sound('confirmMenu'), 0.5);
 			infoKey = '';
 		}
-		if(FlxG.keys.justPressed.F1)
+		if(FlxG.keys.justPressed.Q || FlxG.keys.justPressed.E)
 		{
-			backend.FreeplayLibrary.nextFilter();
+			backend.FreeplayLibrary.nextFilter(FlxG.keys.justPressed.E ? 1 : -1);
+			FlxG.sound.play(Paths.sound('scrollMenu'), 0.5);
 			curSelected = 0;
 			persistentUpdate = false;
 			MusicBeatState.resetState();
@@ -1048,17 +1058,76 @@ class FreeplayState extends MusicBeatState
 
 	function showInfo(song:SongMetadata, details:String)
 	{
-		var filterName:String = backend.FreeplayLibrary.filter;
-		if(filterName == 'ALL') filterName = Language.getPhrase('lib_all', 'ALL');
-		else if(filterName == 'FAVORITES') filterName = Language.getPhrase('lib_favorites', 'FAVORITES');
-		else if(filterName == 'RECENT') filterName = Language.getPhrase('lib_recent', 'RECENT');
-
 		var best:Float = Highscore.getRating(Paths.formatToSongPath(song.songName) + (isErect() ? '-erect' : ''), curDifficulty);
 		if(best > 0) details += '   ' + Language.getPhrase('lib_best', 'BEST') + ': ${CoolUtil.floorDecimal(best * 100, 2)}%';
 
 		infoText.text = details + (backend.FreeplayLibrary.isFavorite(song) ? '   * ' + Language.getPhrase('lib_favorite', 'FAVORITE') : '')
 			+ '\n' + (hasReplay() ? Language.getPhrase('replay_watch', 'F3: WATCH REPLAY') : Language.getPhrase('replay_none', 'No replay yet: finish the song once'))
-			+ '\nF4: ' + Language.getPhrase('lib_random', 'RANDOM') + '   F: ' + Language.getPhrase('lib_favorite', 'FAVORITE') + '   F1: ' + filterName;
+			+ '\nF4: ' + Language.getPhrase('lib_random', 'RANDOM') + '   F: ' + Language.getPhrase('lib_favorite', 'FAVORITE') + '   Q/E: FILTRO';
+	}
+
+	// corações das favoritas (um pequeno grupo reaproveitado)
+	var hearts:Array<FlxSprite> = [];
+	var popTime:Float = 1;
+	static inline var HEART_SCALE:Float = 0.6;
+
+	function newHeart():FlxSprite
+	{
+		var heart:FlxSprite = new FlxSprite();
+		heart.frames = Paths.getSparrowAtlas('freeplay/Favorite');
+		heart.animation.addByPrefix('idle', 'Favorite', 6, true);
+		heart.animation.play('idle');
+		heart.scale.set(HEART_SCALE, HEART_SCALE);
+		heart.updateHitbox();
+		heart.antialiasing = ClientPrefs.data.antialiasing;
+		heart.scrollFactor.set();
+		return heart;
+	}
+
+	function createHearts()
+	{
+		hearts = [];
+		for (i in 0...10)
+		{
+			var heart:FlxSprite = newHeart();
+			heart.visible = false;
+			hearts.push(heart);
+			add(heart);
+		}
+	}
+
+	function updateHearts(elapsed:Float)
+	{
+		popTime = Math.min(1, popTime + elapsed * 4);
+		var used:Int = 0;
+		for (i in _lastVisibles)
+		{
+			if(used >= hearts.length || !backend.FreeplayLibrary.isFavorite(songs[i])) continue;
+			var item:Alphabet = songItems[i];
+			var heart:FlxSprite = hearts[used++];
+			heart.visible = true;
+			heart.alpha = item.alpha;
+			heart.setPosition(item.x - heart.width + 10, item.y + item.height / 2 - heart.height / 2);
+			// ao favoritar, o coração cresce e volta
+			var size:Float = HEART_SCALE * (i == curSelected ? 1 + Math.sin(popTime * Math.PI) * 0.8 : 1);
+			heart.scale.set(size, size);
+		}
+		for (n in used...hearts.length) hearts[n].visible = false;
+	}
+
+	// ao desfavoritar, uma cópia do coração sai voando
+	function breakHeart()
+	{
+		var item:Alphabet = songItems[curSelected];
+		if(item == null) return;
+		var heart:FlxSprite = newHeart();
+		heart.setPosition(item.x - heart.width + 10, item.y + item.height / 2 - heart.height / 2);
+		add(heart);
+		FlxTween.tween(heart, {x: heart.x - 80, y: heart.y - 140, angle: -50, alpha: 0}, 0.7,
+			{ease: flixel.tweens.FlxEase.backIn, onComplete: function(_) {
+				remove(heart, true);
+				heart.destroy();
+			}});
 	}
 
 	var selectedTime:Float = 0;
@@ -1116,6 +1185,7 @@ class FreeplayState extends MusicBeatState
 			icon.scale.set(pulse, pulse);
 			_lastVisibles.push(i);
 		}
+		updateHearts(elapsed);
 
 		// deixa os vizinhos prontos aos poucos, para não criar tudo na hora de rolar
 		for (step in 1...21)

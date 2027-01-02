@@ -78,6 +78,11 @@ class ModsMenuState extends MusicBeatState
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		add(bg);
 		bg.screenCenter();
+		add(objects.MenuFX.grid());
+
+		// entrada: a tela chega com um leve zoom
+		FlxG.camera.zoom = 1.15;
+		flixel.tweens.FlxTween.tween(FlxG.camera, {zoom: 1}, 0.5, {ease: flixel.tweens.FlxEase.backOut});
 
 		bgList = FlxSpriteUtil.drawRoundRect(new FlxSprite(40, 40).makeGraphic(340, 440, FlxColor.TRANSPARENT), 0, 0, 340, 440, 15, 15, FlxColor.BLACK);
 		bgList.alpha = 0.6;
@@ -215,6 +220,10 @@ class ModsMenuState extends MusicBeatState
 		modRestartText = new FlxText(bgDescription.x + 15, bgDescription.y + bgDescription.height - myHeight - 25, bgDescription.width - 30, Language.getPhrase('mod_restart', '* Moving or Toggling On/Off this Mod will restart the game.'), 16);
 		modRestartText.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, RIGHT);
 		add(modRestartText);
+
+		var searchTip:FlxText = new FlxText(40, FlxG.height - 30, 340, 'TAB: Buscar mod', 18);
+		searchTip.setFormat(Paths.font('vcr.ttf'), 18, 0xFFFFD500, CENTER);
+		add(searchTip);
 
 		bgButtons = FlxSpriteUtil.drawRoundRectComplex(new FlxSprite(bgDescription.x, bgDescription.y + bgDescription.height - myHeight).makeGraphic(840, myHeight, FlxColor.TRANSPARENT), 0, 0, 840, myHeight, 0, 0, 15, 15, FlxColor.WHITE);
 		bgButtons.color = FlxColor.BLACK;
@@ -355,10 +364,147 @@ class ModsMenuState extends MusicBeatState
 		exportText.visible = true;
 	}
 
+	// TAB: busca de mods, com o mesmo visual da busca do Freeplay
+	var searching:Bool = false;
+	var searchCooldown:Int = 0;
+	var query:String = '';
+	var searchText:FlxText;
+	var searchCount:FlxText;
+	var searchHighlight:FlxSprite;
+	var searchRows:Array<FlxText> = [];
+	var searchParts:Array<FlxSprite> = [];
+	var results:Array<Int> = [];
+	var resultIndex:Int = 0;
+	static inline var SEARCH_ROWS:Int = 8;
+
+	function searchBox(x:Float, y:Float, width:Int, height:Int, color:Int, alpha:Float = 1):FlxSprite
+	{
+		var box:FlxSprite = new FlxSprite(x, y).makeGraphic(width, height, color);
+		box.alpha = alpha;
+		box.scrollFactor.set();
+		searchParts.push(box);
+		add(box);
+		return box;
+	}
+
+	function searchLabel(x:Float, y:Float, width:Float, size:Int, color:Int, align:flixel.text.FlxTextAlign):FlxText
+	{
+		var label:FlxText = new FlxText(x, y, width, '', size);
+		label.setFormat(Paths.font('vcr.ttf'), size, color, align);
+		label.scrollFactor.set();
+		searchParts.push(label);
+		add(label);
+		return label;
+	}
+
+	function buildSearch()
+	{
+		searchBox(0, 0, FlxG.width, FlxG.height, 0xFF05040A, 0.72);
+		searchBox(248, 58, 784, 604, 0xFF5B8CFF);
+		searchBox(252, 62, 776, 596, 0xFF12101C);
+		searchBox(252, 62, 776, 64, 0xFF1C1830);
+		searchLabel(276, 78, 420, 32, 0xFFFFFFFF, LEFT).text = 'BUSCAR MODS';
+		searchCount = searchLabel(700, 84, 300, 22, 0xFF8EC5FF, RIGHT);
+
+		searchBox(276, 140, 728, 52, 0xFF0E0C18);
+		searchBox(276, 140, 728, 2, 0xFF5B8CFF, 0.9);
+		searchText = searchLabel(292, 152, 700, 28, 0xFFE8F0FF, LEFT);
+
+		searchHighlight = searchBox(276, 206, 728, 44, 0xFF2A4A8A);
+		for (i in 0...SEARCH_ROWS)
+			searchRows.push(searchLabel(292, 216 + i * 46, 700, 24, 0xFFFFFFFF, LEFT));
+		searchLabel(252, 620, 776, 18, 0xFF7A90B8, CENTER).text = 'CIMA / BAIXO: escolher     ENTER: ir     ESC: fechar';
+	}
+
+	function openSearch()
+	{
+		searching = true;
+		query = '';
+		if(searchText == null) buildSearch();
+		for (part in searchParts) part.visible = true;
+		FlxG.stage.addEventListener(openfl.events.KeyboardEvent.KEY_DOWN, onSearchKey);
+		updateResults();
+	}
+
+	function closeSearch()
+	{
+		searching = false;
+		searchCooldown = 2;
+		for (part in searchParts) part.visible = false;
+		FlxG.stage.removeEventListener(openfl.events.KeyboardEvent.KEY_DOWN, onSearchKey);
+	}
+
+	function updateResults()
+	{
+		var wanted:String = query.toLowerCase();
+		results = [];
+		for (i => mod in modsGroup.members)
+			if(mod.name.toLowerCase().indexOf(wanted) >= 0 || mod.folder.toLowerCase().indexOf(wanted) >= 0)
+				results.push(i);
+		resultIndex = 0;
+		drawResults();
+	}
+
+	function drawResults()
+	{
+		searchText.text = query.length > 0 ? query.substr(0, 38) + '_' : 'Digite o nome do mod...';
+		searchCount.text = 'Mods: ' + results.length;
+
+		var start:Int = Std.int(Math.max(0, Math.min(resultIndex - 3, results.length - SEARCH_ROWS)));
+		for (row in 0...SEARCH_ROWS)
+		{
+			var n:Int = start + row;
+			var name:String = '';
+			if(n < results.length) name = modsGroup.members[results[n]].name;
+			else if(row == 0) name = 'Nada encontrado :(';
+			searchRows[row].text = name.length > 48 ? name.substr(0, 45) + '...' : name;
+		}
+		searchHighlight.visible = results.length > 0;
+		searchHighlight.y = 208 + (resultIndex - start) * 46;
+	}
+
+	function onSearchKey(event:openfl.events.KeyboardEvent)
+	{
+		if(!searching) return;
+		switch(event.keyCode)
+		{
+			case 13: // Enter
+				if(results.length > 0)
+				{
+					hoveringOnMods = true;
+					changeSelectedMod(results[resultIndex] - curSelectedMod);
+				}
+				closeSearch();
+			case 27 | 9: // Esc, Tab
+				closeSearch();
+			case 38 | 40:
+				if(results.length > 0) resultIndex = (resultIndex + (event.keyCode == 40 ? 1 : results.length - 1)) % results.length;
+				drawResults();
+			case 8:
+				query = query.substr(0, query.length - 1);
+				updateResults();
+			default:
+				if(event.charCode < 32 || event.charCode == 127) return;
+				query += String.fromCharCode(event.charCode);
+				updateResults();
+		}
+	}
+
 	override function update(elapsed:Float)
 	{
 		frame++;
 		animateMenu(elapsed);
+		if(searching || searchCooldown > 0)
+		{
+			if(searchCooldown > 0) searchCooldown--;
+			super.update(elapsed);
+			return;
+		}
+		if(FlxG.keys.justPressed.TAB && modsList.all.length > 0 && (exportText == null || !exportText.visible))
+		{
+			openSearch();
+			return;
+		}
 		if(dropMessage != null)
 		{
 			showMessage(dropMessage);
@@ -777,7 +923,7 @@ class ModsMenuState extends MusicBeatState
 		modName.setScale(newScale, Math.min(newScale * 1.35, 0.8));
 		modName.y = modNameInitialY - (modName.height / 2);
 		modRestartText.visible = curMod.mustRestart;
-		modDesc.text = curMod.desc;
+		modDesc.text = '[Mod de ' + backend.ModDetector.detect(curMod.folder) + ']\n' + curMod.desc;
 
 		for (button in buttons) if(button.focusChangeCallback != null) button.focusChangeCallback(button.onFocus);
 		settingsButton.enabled = (curMod.settings != null && curMod.settings.length > 0);

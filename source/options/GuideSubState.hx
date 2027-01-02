@@ -34,7 +34,7 @@ class GuideSubState extends MusicBeatSubstate
 			[Language.getPhrase('guide_title_0', 'FREEPLAY'),
 				Language.getPhrase('guide_body_0', 'TAB: opens the search. Type part of the song or mod name, choose with up/down and press ENTER.\nThe bar on the right: drag it with the mouse to move through the list fast.\nF4: jumps to a random song.\nHOME / END: first and last song.\nBottom left: approximate length and BPM of the selected song.')],
 			[Language.getPhrase('guide_title_1', 'FAVORITES AND FILTERS'),
-				Language.getPhrase('guide_body_1', 'F: marks the selected song as favorite (press again to remove).\n\nF1: changes the filter. It goes through ALL, FAVORITES, RECENT (the last 20 you played) and then each mod.')],
+				Language.getPhrase('guide_body_1', 'F: marks the selected song as favorite (press again to remove).\n\nQ / E: changes the filter (all, A-Z, favorites, recent, best score and each mod).')],
 			[Language.getPhrase('guide_title_2', '1K TO 9K'),
 				Language.getPhrase('guide_body_2', 'In freeplay press CTRL and change Mania to choose 1 to 9 keys. Outside 4K the chart is rearranged automatically.\n\nKeys: Options > Controls, press ALT to see each mode.\n\nColors: Options > Note Colors, press ALT to go from 4K to the other modes. Left/right picks the note, up/down the color, SHIFT + up/down adjusts the tone.')],
 			[Language.getPhrase('guide_title_3', 'CTRL: MODIFIERS AND PRACTICE'),

@@ -178,7 +178,8 @@ class MainMenuState extends MusicBeatState
 
 	function addLabel(item:FlxSprite, text:String, delay:Float)
 	{
-		var label:objects.MenuLabel = new objects.MenuLabel(text, item.x + item.width / 2, item.y - 38, delay);
+		var label:objects.MenuLabel = new objects.MenuLabel(text, item.x + item.width / 2, item.y - 38, 0);
+		label.visible = false;
 		labels.set(item, label);
 		add(label);
 	}
@@ -238,7 +239,7 @@ class MainMenuState extends MusicBeatState
 
 		// o nome selecionado faz uma onda
 		for (item => label in labels)
-			label.selected = item.animation.curAnim != null && item.animation.curAnim.name == 'selected';
+			label.selected = !selectedSomethin && FlxG.mouse.overlaps(item);
 
 		if (FlxG.sound.music.volume < 0.8)
 			FlxG.sound.music.volume = Math.min(FlxG.sound.music.volume + 0.5 * elapsed, 0.8);
