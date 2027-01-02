@@ -14,7 +14,7 @@ class ChartingSongMap extends FlxSprite
 	public var peakNps:Int = 0;
 
 	var playhead:FlxSprite;
-	var _rect:Rectangle = new Rectangle();
+	var _fillRect:Rectangle = new Rectangle();
 
 	public function new(x:Float, y:Float, wid:Int, hei:Int)
 	{
@@ -28,8 +28,8 @@ class ChartingSongMap extends FlxSprite
 
 	function fill(fx:Float, fy:Float, wid:Float, hei:Float, color:FlxColor)
 	{
-		_rect.setTo(fx, fy, wid, hei);
-		pixels.fillRect(_rect, color);
+		_fillRect.setTo(fx, fy, wid, hei);
+		pixels.fillRect(_fillRect, color);
 	}
 
 	public function rebuild(notes:Array<MetaNote>, events:Array<EventMetaNote>, bookmarks:Array<Float>, duration:Float)
